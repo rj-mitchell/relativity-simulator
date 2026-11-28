@@ -87,6 +87,7 @@ export const useSim = create<SimState>((set, get) => ({
       tau: 0,
       playing: false,
       diagramAxis: p.diagramAxis,
+      speed: p.speed ?? 1,
       placing: false,
       fitToken: get().fitToken + 1,
     });
@@ -108,7 +109,12 @@ export const useSim = create<SimState>((set, get) => ({
     const s = get();
     if (pov === s.pov) return;
     const tau = handoverTau(s.world, s.pov, s.tau, pov);
-    set({ pov, tau: Math.max(0, Math.min(tau, tauEnd({ world: s.world, pov }))), placing: pov === 'station' ? s.placing : false });
+    set({
+      pov,
+      tau: Math.max(0, Math.min(tau, tauEnd({ world: s.world, pov }))),
+      placing: pov === 'station' ? s.placing : false,
+      fitToken: s.fitToken + 1,
+    });
   },
 
   setTau(tau) {
@@ -142,4 +148,9 @@ export function currentView(s: Pick<SimState, 'world' | 'pov' | 'tau'>): View {
   const view = computeView(s.world, s.pov, s.tau);
   cache = { world: s.world, pov: s.pov, tau: s.tau, view };
   return view;
+}
+
+// Test hook: `?debug` exposes the store for scripted screenshots.
+if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) {
+  (window as unknown as { __sim: typeof useSim }).__sim = useSim;
 }

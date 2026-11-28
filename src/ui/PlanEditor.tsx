@@ -19,6 +19,9 @@ export function PlanEditor() {
   const clearAll = useSim((s) => s.clearAll);
   const plan = plans[ship];
   const col = OBSERVERS[ship].color;
+  const [showAll, setShowAll] = useState(false);
+  const LIMIT = 8;
+  const collapsed = plan.legs.length > LIMIT + 2 && !showAll;
   const update = (p: Partial<FlightPlan>) => setPlan(ship, { ...plan, ...p });
   const updateLeg = (i: number, l: Partial<Leg>) => update({ legs: plan.legs.map((q, j) => (j === i ? { ...q, ...l } : q)) });
 
@@ -80,7 +83,7 @@ export function PlanEditor() {
             No waypoints yet. {OBSERVERS[ship].name} stays put.
           </div>
         )}
-        {plan.legs.map((l, i) => (
+        {(collapsed ? plan.legs.slice(0, LIMIT) : plan.legs).map((l, i) => (
           <div className="leg" key={i}>
             <div className="leg-head">
               <span className="leg-num" style={{ color: col }}>
@@ -116,6 +119,11 @@ export function PlanEditor() {
         ))}
       </div>
 
+      {plan.legs.length > LIMIT + 2 && (
+        <button className="btn small ghost" style={{ marginBottom: 10, color: 'var(--accent)' }} onClick={() => setShowAll(!showAll)}>
+          {collapsed ? `Show all ${plan.legs.length} waypoints` : 'Show fewer'}
+        </button>
+      )}
       <div className="plan-actions">
         <button className={`btn ${placing ? 'primary' : ''}`} onClick={startPlacing} title="Click on the map to add waypoints">
           {placing ? 'Done adding' : '+ Add waypoints'}

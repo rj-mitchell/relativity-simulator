@@ -66,6 +66,10 @@ export interface OtherView {
     dir: Vec2;
     /** Cosine of the angle between its velocity and the line of sight (POV frame). */
     cosTheta: number;
+    /** Apparent speed of its image across your map: v / (1 − v·n), in units of c. */
+    imageSpeed: number;
+    /** The part of that apparent speed across your line of sight (what a telescope sees on the sky). */
+    imageSideways: number;
   };
 }
 
@@ -110,6 +114,10 @@ export function computeView(world: World, pov: ObserverId, tau: number): View {
     const n = norm(toPov);
     const doppler = dopplerFactor(seen.vel, n);
     const cosTheta = seen.speed > 1e-9 ? (seen.vel.x * n.x + seen.vel.y * n.y) / seen.speed : 0;
+    // The image of a source moving with velocity v sweeps across the observer's frame at v / (1 − v·n).
+    const k = 1 / (1 - (seen.vel.x * n.x + seen.vel.y * n.y));
+    const imageSpeed = seen.speed * k;
+    const imageSideways = Math.abs(seen.vel.x * n.y - seen.vel.y * n.x) * k;
     others[id] = {
       id,
       calc: {
@@ -117,7 +125,7 @@ export function computeView(world: World, pov: ObserverId, tau: number): View {
         rate: 1 / calc.gamma,
         distance: Math.hypot(calc.ep.x - frame.Ep.x, calc.ep.y - frame.Ep.y),
       },
-      seen: { ...seen, doppler, delay, dir: { x: -n.x, y: -n.y }, cosTheta },
+      seen: { ...seen, doppler, delay, dir: { x: -n.x, y: -n.y }, cosTheta, imageSpeed, imageSideways },
     };
   }
   return { frame, others };

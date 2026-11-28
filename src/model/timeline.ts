@@ -34,6 +34,7 @@ export function markersFor(world: World, pov: ObserverId): Marker[] {
 
   const out: Marker[] = [];
   for (const m of world.maneuvers) {
+    if (m.minor) continue;
     if (m.observer === pov) {
       out.push({ tau: m.tau, kind: 'own', label: maneuverLabel(m, true), color: OBSERVERS[pov].color, maneuver: m });
     } else {

@@ -152,7 +152,8 @@ export function drawMap(inp: MapInput): MapOutput {
           return;
         }
         const active = inp.activeHandle && inp.activeHandle.ship === ship && inp.activeHandle.index === i - 1;
-        const r = sel ? 7 : 5;
+        const dense = p.legs.length > 24;
+        const r = dense ? (sel ? 3 : 2) : sel ? 7 : 5;
         ctx.fillStyle = active ? rgba(col, 0.9) : 'rgba(6, 9, 18, 0.85)';
         ctx.strokeStyle = rgba(col, sel ? 0.95 : 0.5);
         ctx.lineWidth = 1.5;
@@ -160,7 +161,7 @@ export function drawMap(inp: MapInput): MapOutput {
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        if (sel || S > 30) {
+        if (!dense && (sel || S > 30)) {
           ctx.fillStyle = active ? '#060912' : rgba(col, sel ? 1 : 0.7);
           ctx.font = `600 ${sel ? 9 : 8}px ${THEME.font}`;
           ctx.textAlign = 'center';

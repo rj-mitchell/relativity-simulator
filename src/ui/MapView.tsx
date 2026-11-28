@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { currentView, useSim, type Layers, type ShipId } from '../model/store';
+import type { View } from '../physics/view';
+import { restPointInFrame } from '../render/scene';
 import { OBSERVERS } from '../physics/world';
 import { drawMap, snap, type Handle, type MapCam, type MapOutput } from '../render/map';
 import { useCanvasLoop } from './useCanvas';
@@ -32,15 +34,10 @@ export function MapView() {
   useEffect(() => {
     needsFit.current = true;
   }, [fitToken]);
-  useEffect(() => {
-    cam.current.panX = 0;
-    cam.current.panY = 0;
-  }, [pov]);
-
   const ref = useCanvasLoop((ctx, w, h, timeMs) => {
     const s = useSim.getState();
     if (needsFit.current) {
-      cam.current = fitCam(s.plans, w, h);
+      cam.current = fitCam(s.plans, currentView(s), w, h);
       needsFit.current = false;
     }
     out.current = drawMap({
@@ -231,12 +228,22 @@ function zoomAt(cam: MapCam, k: number, dx: number, dy: number) {
   cam.scale = s1;
 }
 
-function fitCam(plans: ReturnType<typeof useSim.getState>['plans'], w: number, h: number): MapCam {
-  let R = 2;
+/** Zoom so every route point and every object, as placed in the current frame, fits around the POV. */
+function fitCam(plans: ReturnType<typeof useSim.getState>['plans'], view: View, w: number, h: number): MapCam {
+  const f = view.frame;
+  const pts: { x: number; y: number }[] = [];
   for (const p of [plans.ship1, plans.ship2]) {
-    for (const q of [p.start, ...p.legs.map((l) => l.to)]) R = Math.max(R, Math.abs(q.x) + 0.8, Math.abs(q.y) + 0.8);
+    for (const q of [p.start, ...p.legs.map((l) => l.to)]) pts.push(f.pov === 'station' ? q : restPointInFrame(f, q));
   }
-  return { panX: 0, panY: 0, scale: Math.min(w, h * 1.25) / (2 * R) * 0.92 };
+  for (const o of Object.values(view.others)) if (o) pts.push({ x: o.calc.ep.x, y: o.calc.ep.y });
+  let rx = 1;
+  let ry = 1;
+  for (const q of pts) {
+    rx = Math.max(rx, Math.abs(q.x - f.Ep.x) + 0.6);
+    ry = Math.max(ry, Math.abs(q.y - f.Ep.y) + 0.6);
+  }
+  const scale = Math.min(w / 2 / rx, h / 2 / ry) * 0.86;
+  return { panX: 0, panY: 0, scale: Math.max(2, Math.min(600, scale)) };
 }
 
 export function FitIcon() {

@@ -47,6 +47,8 @@ export interface Maneuver {
   waypoint: number;
   speedBefore: number;
   speedAfter: number;
+  /** A gentle course correction (e.g. a corner of a many-sided loop) not worth announcing. */
+  minor: boolean;
 }
 
 export interface Meeting {
@@ -114,6 +116,7 @@ function findManeuvers(id: ObserverId, w: Worldline): Maneuver[] {
       waypoint: kind === 'launch' ? 0 : a.kind === 'move' ? a.leg + 1 : b.leg,
       speedBefore: sa,
       speedAfter: sb,
+      minor: kind === 'turn' && Math.abs(sa - sb) < 1e-6 && (a.v.x * b.v.x + a.v.y * b.v.y) / (sa * sb) > Math.cos((20 * Math.PI) / 180),
     });
   }
   return out;

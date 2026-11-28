@@ -158,3 +158,81 @@ describe('degenerate cases', () => {
     expect(race.meetings.find((m) => !m.initial && m.participants.length === 2 && !m.participants.includes('station'))!.passing).toBe(true);
   });
 });
+
+describe('phenomenon presets', () => {
+  it('relay twins: pass at 3.0/3.0, Heron home at 6 vs Station 10', () => {
+    const w = preset('relay');
+    const pass = w.meetings.find((m) => !m.initial && m.participants.includes('ship1') && m.participants.includes('ship2'))!;
+    expect(pass.e.t).toBeCloseTo(5, 9);
+    expect(pass.e.x).toBeCloseTo(4, 9);
+    expect(pass.taus.ship1).toBeCloseTo(3, 9);
+    expect(pass.taus.ship2).toBeCloseTo(3, 9);
+    const home = w.meetings.find((m) => !m.initial && m.participants.includes('ship2') && m.participants.includes('station'))!;
+    expect(home.taus.ship2).toBeCloseTo(6, 9);
+    expect(home.taus.station).toBeCloseTo(10, 9);
+  });
+
+  it('Bell: gap is 2 ly for the Station and 2γ for Kestrel', () => {
+    const w = preset('bell');
+    const sv = computeView(w, 'station', 5).others;
+    expect(Math.hypot(sv.ship1!.calc.ep.x - sv.ship2!.calc.ep.x, sv.ship1!.calc.ep.y - sv.ship2!.calc.ep.y)).toBeCloseTo(2, 9);
+    // once both are flying (in Kestrel's frame too), the gap is the proper distance 2γ
+    const v = computeView(w, 'ship1', 6);
+    expect(v.others.ship2!.calc.speed).toBeCloseTo(0, 9);
+    expect(v.others.ship2!.calc.distance).toBeCloseTo(10 / 3, 9);
+    // Heron's clock lags Kestrel's in Kestrel's frame
+    expect(v.others.ship2!.calc.tau).toBeLessThan(6);
+    // just after launch Kestrel sees Heron still parked, moving backwards at 0.8c
+    const early = computeView(w, 'ship1', 0.1);
+    expect(early.others.ship2!.calc.speed).toBeCloseTo(0.8, 9);
+  });
+
+  it('adding velocities: 0.8 ⊕ 0.8 = 0.976', () => {
+    const w = preset('velocities');
+    const v = computeView(w, 'ship2', 4);
+    expect(v.others.ship1!.calc.speed).toBeCloseTo(0.8, 4);
+    expect(v.others.station!.calc.speed).toBeCloseTo(0.8, 9);
+    const s = computeView(w, 'station', 4);
+    expect(s.others.ship1!.calc.gamma).toBeCloseTo(4.556, 2);
+  });
+
+  it('muon: 10.05 yr vs 1.00 yr, and 1 ly in its own frame', () => {
+    const w = preset('muon');
+    const home = w.meetings.find((m) => !m.initial && m.participants.includes('ship1') && m.participants.includes('station'))!;
+    expect(home.e.t).toBeCloseTo(10 / 0.995, 6);
+    expect(home.taus.ship1).toBeCloseTo((10 / 0.995) * Math.sqrt(1 - 0.995 ** 2), 6);
+    expect(home.taus.ship1).toBeCloseTo(1.0, 1);
+    const v = computeView(w, 'ship1', 0.3);
+    const st = v.others.station!.calc.ep;
+    const he = v.others.ship2!.calc.ep;
+    expect(Math.hypot(st.x - he.x, st.y - he.y)).toBeCloseTo(10 * Math.sqrt(1 - 0.995 ** 2), 6);
+  });
+
+  it('FTL illusion: image speeds 24.7c (4.9c sideways) approaching, 0.49c receding', () => {
+    const w = preset('ftl');
+    const v = computeView(w, 'station', 20.001);
+    const k = v.others.ship1!.seen;
+    expect(k.imageSpeed).toBeCloseTo(0.98 / (1 - 0.98 * 0.98), 0);
+    expect(k.imageSideways).toBeCloseTo(0.98 / Math.sqrt(1 - 0.98 ** 2), 1);
+    expect(computeView(w, 'station', 20.5).others.ship1!.seen.imageSpeed).toBeGreaterThan(10);
+    expect(v.others.ship2!.seen.imageSpeed).toBeCloseTo(0.98 / 1.98, 6);
+    // the whole 15.3-year flight is seen in about 17 months
+    const turn = w.maneuvers.find((m) => m.observer === 'ship1' && m.kind === 'arrive')!;
+    expect((tauWhenSeen(w, 'station', turn.e) - 20) * 12).toBeCloseTo(16.7, 0);
+  });
+
+  it('circling clocks: Station sees ×0.6, ships see Station ×1.67, ages 23.5 / 14.1', () => {
+    const w = preset('circle');
+    const s = computeView(w, 'station', 10);
+    expect(s.others.ship1!.seen.doppler).toBeGreaterThan(0.57);
+    expect(s.others.ship1!.seen.doppler).toBeLessThan(0.63);
+    const k = computeView(w, 'ship1', 5);
+    expect(k.others.station!.seen.doppler).toBeGreaterThan(1.6);
+    expect(k.others.station!.seen.doppler).toBeLessThan(1.74);
+    const half = w.meetings.find((m) => !m.initial && !m.participants.includes('station'))!;
+    expect(half.taus.ship1).toBeCloseTo(half.taus.ship2!, 6);
+    const end = w.meetings.filter((m) => !m.initial)[1];
+    expect(end.e.t).toBeCloseTo(23.55, 1); // Station-frame time = Station clocks
+    expect(end.taus.ship1).toBeCloseTo(14.13, 1);
+  });
+});

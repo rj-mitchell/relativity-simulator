@@ -134,6 +134,16 @@ function OtherDetails({ o, povName, maths }: { o: OtherView; povName: string; ma
         <span className="mono" style={{ fontSize: 11.5 }}>
           left {fmt(o.seen.delay)} yr ago
         </span>
+        {o.seen.imageSpeed > 1e-3 && (
+          <>
+            <span>Image moves</span>
+            <span className="mono" style={{ fontSize: 11.5, color: o.seen.imageSpeed > 1 ? 'var(--light)' : undefined }}>
+              {fmtSpeed(o.seen.imageSpeed)}
+              <span style={{ color: 'var(--text-3)', fontFamily: 'var(--font)' }}> · {fmtSpeed(o.seen.imageSideways)} sideways</span>
+              {o.seen.imageSpeed > 1 && <span style={{ fontFamily: 'var(--font)' }}> · faster than light (an illusion)</span>}
+            </span>
+          </>
+        )}
       </div>
       {!maths && (
         <p className="explain">
@@ -155,6 +165,11 @@ function OtherDetails({ o, povName, maths }: { o: OtherView; povName: string; ma
           <div className="cap" style={{ marginTop: 2 }}>
             β<sub>e</sub>, γ<sub>e</sub> at emission; θ between its velocity and the line of sight to you
           </div>
+          <div className="cap">Apparent speed of its image</div>
+          <Tex
+            display
+            expr={`v_\\text{image} = \\frac{\\beta_e c}{1-\\beta_e\\cos\\theta} = ${fmt(o.seen.imageSpeed, 3)}c, \\quad v_\\perp = \\frac{\\beta_e c\\,\\sin\\theta}{1-\\beta_e\\cos\\theta} = ${fmt(o.seen.imageSideways, 3)}c`}
+          />
         </div>
       )}
     </div>

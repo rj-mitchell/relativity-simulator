@@ -1,5 +1,8 @@
-import { PRESETS } from '../model/presets';
+import { PRESETS, PRESET_GROUPS } from '../model/presets';
 import { useSim } from '../model/store';
+
+const ORDER = ['twins', 'relay', 'bell', 'jump', 'symmetric', 'velocities', 'muon', 'race', 'flyby', 'ftl', 'circle', 'loop'];
+const rank = (id: string) => (ORDER.indexOf(id) + 1 || 99);
 
 export function ScenarioPanel() {
   const presetId = useSim((s) => s.presetId);
@@ -10,17 +13,25 @@ export function ScenarioPanel() {
   return (
     <section className="panel panel-pad">
       <h2 className="section-title">Scenarios</h2>
-      <div className="presets">
-        {PRESETS.map((q) => (
-          <button key={q.id} className={`preset ${q.id === presetId ? 'on' : ''}`} onClick={() => loadPreset(q.id)}>
-            <b>{q.title}</b>
-            <span>{q.tagline}</span>
-          </button>
-        ))}
-      </div>
+      {PRESET_GROUPS.map((g) => (
+        <div key={g.id} className="preset-group">
+          <h3 className="group-title">{g.title}</h3>
+          <div className="presets">
+            {PRESETS.filter((q) => q.group === g.id)
+              .sort((a, b) => rank(a.id) - rank(b.id))
+              .map((q) => (
+              <button key={q.id} className={`preset ${q.id === presetId ? 'on' : ''}`} onClick={() => loadPreset(q.id)} title={q.tagline}>
+                <b>{q.title}</b>
+                <span>{q.tagline}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      {p && <h2 className="section-title" style={{ marginTop: 16, color: 'var(--accent)' }}>{p.title}</h2>}
       {p ? (
         <>
-          <p className="blurb">
+          <p className="blurb" style={{ marginTop: 0 }}>
             {p.blurb}
             {modified && (
               <>

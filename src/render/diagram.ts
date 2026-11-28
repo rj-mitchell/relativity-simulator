@@ -38,13 +38,14 @@ export function diagramRange(world: World): [number, number] {
 /** Camera that fits the whole history (Station times tLo…tHi) into the view. */
 export function fitDiagram(world: World, view: View, axis: 'x' | 'y', w: number, h: number): DiagramCam {
   const [lo, hi] = diagramRange(world);
+  const P = (e: Event) => (axis === 'x' ? e.x : e.y);
   let xMin = Infinity;
   let xMax = -Infinity;
   let tMin = Infinity;
   let tMax = -Infinity;
   for (const id of OBSERVER_IDS) {
     for (const e of worldlineInFrame(world, id, view.frame, lo, hi)) {
-      const x = axis === 'x' ? e.x : e.y;
+      const x = P(e);
       xMin = Math.min(xMin, x);
       xMax = Math.max(xMax, x);
       tMin = Math.min(tMin, e.t);
@@ -54,8 +55,12 @@ export function fitDiagram(world: World, view: View, axis: 'x' | 'y', w: number,
   // keep the POV's now and a little margin in view; don't let ship frames stretch to absurd ranges
   tMin = Math.max(tMin, view.frame.Ep.t - world.tEnd * 1.2);
   tMax = Math.min(tMax, view.frame.Ep.t + world.tEnd * 1.2);
-  xMin = Math.min(xMin, -1);
-  xMax = Math.max(xMax, 1);
+  // At high γ a boosted history spans huge coordinate ranges; keep the view near "now".
+  const span = Math.max(4, world.tEnd * 1.1);
+  xMin = Math.max(xMin, P(view.frame.Ep) - span);
+  xMax = Math.min(xMax, P(view.frame.Ep) + span);
+  xMin = Math.min(xMin, P(view.frame.Ep) - 1);
+  xMax = Math.max(xMax, P(view.frame.Ep) + 1);
   const padL = 46;
   const padB = 34;
   const padR = 16;
@@ -247,7 +252,7 @@ export function drawDiagram(inp: DiagramInput) {
 
   // ── meetings and manoeuvres ──
   for (const m of world.maneuvers) {
-    if (m.kind === 'launch' && m.e.t <= 0) continue;
+    if ((m.kind === 'launch' && m.e.t <= 0) || m.minor) continue;
     const ep = boostEvent(f.boost, m.e);
     const [sx, sy] = toS(P(ep), ep.t);
     ctx.fillStyle = THEME.bg;

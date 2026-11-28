@@ -57,8 +57,11 @@ export function fmtYears(v: number, d = 2): string {
 
 export function fmtSpeed(v: number): string {
   if (v < 0.0005) return '0c';
-  if (v > 0.9995) return `${v.toFixed(4)}c`;
-  return `${v.toFixed(v > 0.99 ? 3 : 2)}c`;
+  if (v > 0.9995 && v < 1) return `${v.toFixed(4)}c`;
+  if (v >= 10) return `${v.toFixed(0)}c`;
+  if (v >= 1) return `${v.toFixed(1)}c`;
+  const two = v.toFixed(2);
+  return `${v > 0.95 && Math.abs(v - Number(two)) > 5e-4 ? v.toFixed(3) : two}c`;
 }
 
 export function fmtPct(r: number): string {

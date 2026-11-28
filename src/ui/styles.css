@@ -276,6 +276,17 @@ select {
   gap: 6px;
 }
 
+.preset-group + .preset-group {
+  margin-top: 10px;
+}
+
+.group-title {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--text-2);
+  margin: 0 0 6px;
+}
+
 .preset {
   text-align: left;
   border: 1px solid var(--line);

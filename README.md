@@ -10,13 +10,17 @@ An interactive special-relativity sandbox. Three observers share a 2D plane: a *
 - **Spacetime diagram** with proper-time ticks, your light cone, your line of simultaneity, optional lines of simultaneity for every observer, and invariant hyperbolas.
 - **Meetings.** When observers meet or pass, their clocks are compared face to face, which is frame-independent.
 - **Show the maths** toggle: γ, Doppler factors, the Lorentz transformation, velocity addition and the simultaneity offset, all with live numbers.
-- Six presets: the twin paradox, symmetric time dilation, a 0.9c fly-by, a race, a 2D grand tour and the distant clock jump.
+- **Twelve scenarios** in three groups:
+  - *Paradoxes*: the twin paradox, twins without a turnaround (relay), Bell's spaceships, the distant clock jump (relativity of simultaneity).
+  - *Time & space*: symmetric time dilation, adding velocities, the muon journey (time dilation vs length contraction), a race.
+  - *What you see*: a 0.9c fly-by, the faster-than-light illusion (superluminal jets), circling clocks (transverse Doppler), a 2D grand tour.
+- **Apparent image speed**: how fast each seen image sweeps across your view, v / (1 − v·n), which can exceed c.
 
 ## Physics model
 
 Units: light-years and years, so c = 1. Worldlines are piecewise inertial (instantaneous velocity changes), described in the Station frame, so every query is exact: positions and proper time are linear per segment, and slicing a worldline by a plane of simultaneity or a light cone reduces to a linear or quadratic equation. Waypoints are fixed in the Station frame. Clocks are Einstein-synchronised in the Station frame before launch.
 
-The physics lives in `src/physics/` with no UI dependencies and is covered by tests in `src/physics/physics.test.ts`, which check the textbook results: 10/8/6-year twin reunion, Doppler factors of 3 and 1/3 at 0.8c, the 12.8-year simultaneity jump, and the 0.88c relative velocity.
+The physics lives in `src/physics/` with no UI dependencies and is covered by tests in `src/physics/physics.test.ts`, which check the textbook results behind every scenario description: the 10/8/6-year twin reunion, Doppler factors of 3 and 1/3 at 0.8c, the 12.8-year simultaneity jump, 0.8c ⊕ 0.8c = 0.976c, Bell's 2γ separation, the muon's 1-year trip, the 4.9c apparent sideways speed at 0.98c, and transverse Doppler for circular orbits.
 
 ## Development
 
