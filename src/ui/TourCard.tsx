@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSim } from '../model/store';
-import { TOURS } from '../model/tours';
+import { TOURS, ctx } from '../model/tours';
 import { OBSERVERS } from '../physics/world';
 import { Avatar } from './Avatar';
 
@@ -27,6 +27,7 @@ export function TourCard() {
 
 function TourCardInner() {
   const tour = useSim((s) => s.tour);
+  const world = useSim((s) => s.world);
   const { tourGo, endTour } = useSim.getState();
   if (!tour) return null;
   const steps = TOURS[tour.id];
@@ -61,7 +62,7 @@ function TourCardInner() {
           ✕
         </button>
       </div>
-      <p>{st.text}</p>
+      <p>{st.text(ctx(world, st.pov, Math.max(0, st.at(world))))}</p>
       <div className="tour-foot">
         <div className="tour-dots" aria-hidden>
           {steps.map((_, i) => (

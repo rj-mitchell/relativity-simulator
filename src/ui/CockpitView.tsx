@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { currentView, sceneSeed, useSim } from '../model/store';
 import { placesFor } from '../model/places';
 import { OBSERVERS, ageAt } from '../physics/world';
+import { G, segAt } from '../physics/worldline';
 import { CockpitScene } from '../render/cockpit';
 import { nebulaScheme } from '../render/nebula';
 import { fmt, fmtSpeed } from '../render/theme';
@@ -18,6 +19,9 @@ export function CockpitView() {
   const pov = useSim((s) => s.pov);
   const presetId = useSim((s) => s.presetId);
   const view = useSim((s) => currentView(s));
+  const world = useSim((s) => s.world);
+  const seg = segAt(world.wl[pov], view.frame.E.t);
+  const gs = seg.accel / G;
   const info = OBSERVERS[pov];
   const u = view.frame.u;
   const speed = Math.hypot(u.x, u.y);
@@ -77,6 +81,19 @@ export function CockpitView() {
   };
 
   const moving = speed > 0.02;
+  const engine =
+    pov === 'station'
+      ? { state: 'No engines', note: 'The Station never moves.' }
+      : seg.phase === 'accel'
+        ? { state: 'Burning · speeding up', note: `${info.crew} feels ${fmt(gs, 1)} g pushing back into the seat.` }
+        : seg.phase === 'brake'
+          ? { state: 'Burning · braking', note: `Flipped round, engine first, ${info.crew} feels ${fmt(gs, 1)} g.` }
+          : seg.phase === 'arc'
+            ? { state: 'Burning · turning', note: `Swinging round the corner at ${fmt(gs, 1)} g.` }
+            : seg.phase === 'cruise'
+              ? { state: 'Off · coasting', note: `Weightless, drifting at ${fmtSpeed(speed)}.` }
+              : { state: 'Off · at rest', note: 'Parked relative to the Station.' };
+  const burning = seg.accel > 1e-9;
   return (
     <div className="view">
       <div className="view-bar">
@@ -125,9 +142,15 @@ export function CockpitView() {
       >
         <canvas ref={glRef} aria-label={`View out of ${info.name}'s window`} />
         <canvas ref={labelRef} className="labels" aria-hidden />
+        <div className="engine-glow" style={{ opacity: burning ? Math.min(0.9, 0.35 + 0.2 * Math.log2(1 + gs)) : 0 }} aria-hidden />
         {failed && <div className="cockpit-fail">This view needs WebGL, which isn’t available in this browser.</div>}
         <div className="hud hud-bl">
           <SpeedGauge speed={speed} />
+          <div className={`hud-card ${burning ? 'burning' : ''}`}>
+            <span className="hud-label">Engines</span>
+            <b className="hud-state">{engine.state}</b>
+            <span className="hud-note">{engine.note}</span>
+          </div>
           <div className="hud-card">
             <span className="hud-label">Time stretch</span>
             <b className="hud-big">×{gamma < 10 ? gamma.toFixed(2) : gamma.toFixed(1)}</b>
@@ -144,7 +167,11 @@ export function CockpitView() {
               {info.crew} · age {fmt(ageAt(view.frame.tau), 1)}
             </span>
             <p>
-              {moving
+              {burning && seg.phase === 'accel'
+                ? `Accelerating through ${fmtSpeed(speed)}. As the speed climbs, watch the stars slide forward, bunch up ahead and turn blue, while the sky behind empties and reddens.`
+                : burning && seg.phase === 'brake'
+                  ? `Braking from ${fmtSpeed(speed)}. As ${info.name} slows, the crowded, blue sky ahead relaxes back towards normal.`
+                  : moving
                 ? `Moving at ${fmtSpeed(speed)} relative to the stars. Light from ahead piles up: stars there crowd together, turn blue and brighten. Behind, they spread out, redden and fade. Look behind to compare.`
                 : 'At rest relative to the stars, so the sky looks normal. Ships appear where their light left them, tinted blue if approaching and red if receding.'}
             </p>

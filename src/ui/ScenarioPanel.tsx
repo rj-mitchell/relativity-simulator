@@ -1,5 +1,5 @@
 import { PRESETS, PRESET_GROUPS } from '../model/presets';
-import { useSim } from '../model/store';
+import { ENGINES, useSim } from '../model/store';
 import { TOURS } from '../model/tours';
 
 const ORDER = ['twins', 'relay', 'bell', 'jump', 'symmetric', 'velocities', 'muon', 'race', 'flyby', 'ftl', 'circle', 'loop'];
@@ -11,6 +11,9 @@ export function ScenarioPanel() {
   const loadPreset = useSim((s) => s.loadPreset);
   const startTour = useSim((s) => s.startTour);
   const touring = useSim((s) => s.tour !== null);
+  const engine = useSim((s) => s.engine);
+  const world = useSim((s) => s.world);
+  const setEngine = useSim((s) => s.setEngine);
   const p = PRESETS.find((q) => q.id === presetId);
 
   return (
@@ -31,7 +34,22 @@ export function ScenarioPanel() {
           </div>
         </div>
       ))}
-      {p && <h2 className="section-title" style={{ marginTop: 16, color: 'var(--accent)' }}>{p.title}</h2>}
+      <div className="engine-row">
+        <span className="group-title" style={{ margin: 0 }}>
+          Engines
+        </span>
+        <div className="seg" role="radiogroup" aria-label="Engine strength">
+          {ENGINES.map((e) => (
+            <button key={e.id} className={engine === e.id ? 'on' : ''} onClick={() => setEngine(e.id)} title={e.note} role="radio" aria-checked={engine === e.id}>
+              {e.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="hint-text" style={{ marginTop: 6 }}>
+        {ENGINES.find((e) => e.id === engine)!.note}
+      </p>
+      {p && <h2 className="section-title" style={{ marginTop: 14, color: 'var(--accent)' }}>{p.title}</h2>}
       {p ? (
         <>
           {TOURS[p.id] && !touring && (
@@ -57,7 +75,7 @@ export function ScenarioPanel() {
             Things to look for
           </h3>
           <ul className="look-for">
-            {p.lookFor.map((t, i) => (
+            {p.lookFor(world).map((t, i) => (
               <li key={i}>{t}</li>
             ))}
           </ul>

@@ -5,6 +5,7 @@
 import { type Event } from './lorentz';
 import { type Vec2, dist, sub, dot, len2 } from './vec';
 import {
+  segAt,
   type FlightPlan,
   type Worldline,
   buildWorldline,
@@ -42,7 +43,8 @@ export interface Plans {
   ship2: FlightPlan;
 }
 
-export type ManeuverKind = 'launch' | 'turn' | 'arrive' | 'depart';
+/** launch/depart: leave rest · cruise: reach cruising speed · brake: start slowing · turn · arrive: come to rest. */
+export type ManeuverKind = 'launch' | 'turn' | 'arrive' | 'depart' | 'cruise' | 'brake';
 
 export interface Maneuver {
   observer: ObserverId;
@@ -55,6 +57,8 @@ export interface Maneuver {
   speedAfter: number;
   /** A gentle course correction (e.g. a corner of a many-sided loop) not worth announcing. */
   minor: boolean;
+  /** The ship reverses direction here. */
+  reversal: boolean;
 }
 
 export interface Meeting {
@@ -77,15 +81,17 @@ export interface World {
   meetings: Meeting[];
   /** Station time after which nothing new happens (used to size timelines). */
   tEnd: number;
+  /** Engine proper acceleration (ly/yr²); Infinity = instant speed changes. */
+  accel: number;
 }
 
 export const MEET_RADIUS = 0.06; // ly
 
-export function buildWorld(plans: Plans): World {
+export function buildWorld(plans: Plans, accel = Infinity): World {
   const wl: Record<ObserverId, Worldline> = {
     station: buildWorldline({ start: { x: 0, y: 0 }, launch: 0, legs: [] }),
-    ship1: buildWorldline(plans.ship1),
-    ship2: buildWorldline(plans.ship2),
+    ship1: buildWorldline(plans.ship1, accel),
+    ship2: buildWorldline(plans.ship2, accel),
   };
   const maneuvers = OBSERVER_IDS.flatMap((id) => findManeuvers(id, wl[id]));
   const meetings = findMeetings(wl);
@@ -100,20 +106,38 @@ export function buildWorld(plans: Plans): World {
     for (const m of meetings) if (!m.initial) tEnd = Math.max(tEnd, intersectLightCone(wl[id], m.e, 1));
   }
   tEnd = Math.max(tEnd + 0.5, lastAction * 1.08 + 1);
-  return { plans, wl, maneuvers, meetings, tEnd };
+  return { plans, wl, maneuvers, meetings, tEnd, accel };
 }
 
 function findManeuvers(id: ObserverId, w: Worldline): Maneuver[] {
   const out: Maneuver[] = [];
+  const minorTurn = Math.cos((20 * Math.PI) / 180);
   for (let i = 1; i < w.segs.length; i++) {
     const a = w.segs[i - 1];
     const b = w.segs[i];
     const sa = Math.hypot(a.v.x, a.v.y);
     const sb = Math.hypot(b.v.x, b.v.y);
-    let kind: ManeuverKind;
-    if (a.kind === 'rest' && b.kind === 'move') kind = a.leg === -1 ? 'launch' : 'depart';
-    else if (a.kind === 'move' && b.kind === 'rest') kind = 'arrive';
-    else kind = 'turn';
+    let kind: ManeuverKind | null = null;
+    let minor = false;
+    const pa = a.phase;
+    const pb = b.phase;
+    if (pa === 'rest' && pb !== 'rest') kind = a.leg === -1 ? 'launch' : 'depart';
+    else if (pa !== 'rest' && pb === 'rest') kind = 'arrive';
+    else if (pa === 'brake' && pb === 'accel') kind = 'turn';
+    else if (pb === 'brake' && pa !== 'brake') kind = 'brake';
+    else if (pa === 'accel' && pb === 'cruise') kind = 'cruise';
+    else if (pb === 'arc' && pa !== 'arc') {
+      kind = 'turn';
+      minor = (b.arc ?? 0) < (20 * Math.PI) / 180;
+    } else if (pa === 'cruise' && pb === 'cruise') {
+      // instant model: a change of velocity at a waypoint
+      const cos = (a.v.x * b.v.x + a.v.y * b.v.y) / (sa * sb || 1);
+      if (Math.abs(sa - sb) > 1e-6 || cos < 1 - 1e-9) {
+        kind = 'turn';
+        minor = Math.abs(sa - sb) < 1e-6 && cos > minorTurn;
+      }
+    }
+    if (!kind) continue;
     out.push({
       observer: id,
       kind,
@@ -122,9 +146,12 @@ function findManeuvers(id: ObserverId, w: Worldline): Maneuver[] {
       waypoint: kind === 'launch' ? 0 : a.kind === 'move' ? a.leg + 1 : b.leg,
       speedBefore: sa,
       speedAfter: sb,
-      minor: kind === 'turn' && Math.abs(sa - sb) < 1e-6 && (a.v.x * b.v.x + a.v.y * b.v.y) / (sa * sb) > Math.cos((20 * Math.PI) / 180),
+      minor,
+      reversal: (pa === 'brake' && pb === 'accel') || (a.v.x * b.v.x + a.v.y * b.v.y) < -0.5 * sa * sb,
     });
   }
+  // a burn that reaches cruise speed is worth announcing with the speed it settles at
+  for (const m of out) if (m.kind === 'cruise') m.speedAfter = Math.hypot(segAt(w, m.e.t + 1e-9).v.x, segAt(w, m.e.t + 1e-9).v.y);
   return out;
 }
 
@@ -229,7 +256,11 @@ export function maneuverLabel(m: Maneuver, you = false): string {
     case 'arrive':
       return `${who} stop${s} at ${at}`;
     case 'turn':
-      return `${who} turn${s} at ${at}`;
+      return m.reversal ? `${who} turn${s} around at ${at}` : `${who} turn${s} at ${at}`;
+    case 'cruise':
+      return `${who} reach${you ? '' : 'es'} ${m.speedAfter.toFixed(2)}c and cut${s} the engines`;
+    case 'brake':
+      return `${who} flip${s} and start${s} braking`;
   }
 }
 

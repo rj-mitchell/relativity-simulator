@@ -606,9 +606,11 @@ function drawBody(
 
   let hx = 1;
   let hy = 0;
+  const seg = segAt(world.wl[id], labT);
+  const burning = seg.accel > 1e-9;
   if (OBSERVERS[id].kind === 'ship') {
-    const seg = segAt(world.wl[id], labT);
-    const hd = seg.kind === 'move' && speed > 1e-6 ? { x: vel.x / speed, y: vel.y / speed } : labHeading(world, id, labT);
+    // the nose points where the engine pushes (so ships flip round to brake); coasting ships face their direction of travel
+    const hd = burning ? seg.thrust : seg.kind === 'move' && speed > 1e-6 ? { x: vel.x / speed, y: vel.y / speed } : labHeading(world, id, labT);
     hx = hd.x;
     hy = -hd.y;
   }
@@ -652,10 +654,9 @@ function drawBody(
     ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    const moving = segAt(world.wl[id], labT).kind === 'move';
-    if (moving) {
-      // engine plume pulses 3 times per year of the ship's own clock
-      const fl = 8 + Math.sin(tau * Math.PI * 6) * 2.5;
+    if (burning) {
+      // engine plume: longer for a harder push, flickering 3 times per year of the ship's own clock
+      const fl = 6 + 4 * Math.log2(1 + seg.accel / 1.0327) + Math.sin(tau * Math.PI * 6) * 2;
       const grd = ctx.createLinearGradient(-9, 0, -9 - fl * 1.8, 0);
       grd.addColorStop(0, 'rgba(255,255,255,0.95)');
       grd.addColorStop(0.3, 'rgba(126,240,255,0.7)');

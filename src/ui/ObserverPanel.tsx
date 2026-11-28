@@ -1,6 +1,7 @@
 import { currentView, useSim } from '../model/store';
 import { OBSERVERS, OBSERVER_IDS, ageAt, type ObserverId } from '../physics/world';
 import { Avatar } from './Avatar';
+import { segAt } from '../physics/worldline';
 import type { OtherView, View } from '../physics/view';
 import { dopplerColor, dopplerWord, fmt, fmtPct, fmtSpeed } from '../render/theme';
 import { Tex } from './Tex';
@@ -114,6 +115,8 @@ function PortraitClock({ id, tau, active }: { id: ObserverId; tau: number; activ
 
 function SimpleFacts({ o, view }: { o: OtherView; view: View }) {
   const info = OBSERVERS[o.id];
+  const phase = segAt(useSim.getState().world.wl[o.id], o.calc.labT).phase;
+  const burn = phase === 'accel' ? ' and speeding up' : phase === 'brake' ? ' and braking' : phase === 'arc' ? ' and turning' : '';
   const who = info.crew;
   const ship = info.name;
   const D = o.seen.doppler;
@@ -135,7 +138,7 @@ function SimpleFacts({ o, view }: { o: OtherView; view: View }) {
   const seenAge = fmt(ageAt(o.seen.tau), 1);
   const nowText = !moving
     ? `${who} is ${age}. ${ship} isn’t moving relative to you, so ${who}’s clock keeps pace with yours.`
-    : `${who} is ${age}. ${ship} is ${motion}, so ${who}’s time runs at ${fmtPct(o.calc.rate)} of your pace.`;
+    : `${who} is ${age}. ${ship} is ${motion}${burn}, so ${who}’s time runs at ${fmtPct(o.calc.rate)} of your pace.`;
   let seenText: string;
   if (o.seen.delay < 0.02) seenText = `${ship} is right beside you, so what you see is live.`;
   else {

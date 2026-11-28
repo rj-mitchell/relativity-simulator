@@ -1,11 +1,21 @@
 import { create } from 'zustand';
 import { buildWorld, type ObserverId, type Plans, type World } from '../physics/world';
+import { G } from '../physics/worldline';
 import { handoverTau, tauAtLab, computeView, type View } from '../physics/view';
 import type { FlightPlan } from '../physics/worldline';
 import { PRESETS, clonePlans, EMPTY_PLANS } from './presets';
 import { TOURS } from './tours';
 
 export type ShipId = 'ship1' | 'ship2';
+
+export type EngineId = '1g' | '3g' | '10g' | 'instant';
+export const ENGINES: { id: EngineId; label: string; accel: number; note: string }[] = [
+  { id: '1g', label: '1 g', accel: G, note: 'A steady 1 g push: the crew feel their normal weight. Reaching 0.8c takes over a year.' },
+  { id: '3g', label: '3 g', accel: 3 * G, note: 'Three times Earth gravity: hard on the crew, but quicker to reach speed.' },
+  { id: '10g', label: '10 g', accel: 10 * G, note: 'A brutal 10 g. Speed changes take weeks rather than years.' },
+  { id: 'instant', label: 'Instant', accel: Infinity, note: 'Idealised textbook version: speed changes happen instantly.' },
+];
+export const engineAccel = (id: EngineId) => ENGINES.find((e) => e.id === id)!.accel;
 
 export type MainView = 'map' | 'cockpit' | 'split' | 'diagram';
 
@@ -40,6 +50,8 @@ export interface SimState {
   maths: boolean;
   /** Advanced mode shows the spacetime diagram, the maths and the detailed numbers. */
   advanced: boolean;
+  /** How hard the ships' engines push. */
+  engine: EngineId;
   layers: Layers;
   diagramAxis: 'x' | 'y';
   mainView: MainView;
@@ -64,6 +76,7 @@ export interface SimState {
   setSpeed(s: number): void;
   set<K extends keyof SimState>(key: K, value: SimState[K]): void;
   toggleLayer(k: keyof Layers): void;
+  setEngine(id: EngineId): void;
   startTour(id: string): void;
   tourGo(step: number, animate: boolean): void;
   endTour(): void;
@@ -78,7 +91,7 @@ const first = PRESETS[0];
 
 export const useSim = create<SimState>((set, get) => ({
   plans: clonePlans(first.plans),
-  world: buildWorld(clonePlans(first.plans)),
+  world: buildWorld(clonePlans(first.plans), engineAccel(first.engine ?? '1g')),
   presetId: first.id,
   modified: false,
   pov: first.pov,
@@ -88,6 +101,7 @@ export const useSim = create<SimState>((set, get) => ({
   loop: false,
   maths: false,
   advanced: false,
+  engine: first.engine ?? '1g',
   layers: { pings: true, seen: true, trails: true, routes: true, othersNow: false, hyperbolas: false },
   diagramAxis: first.diagramAxis,
   mainView: 'map',
@@ -102,9 +116,11 @@ export const useSim = create<SimState>((set, get) => ({
     const p = PRESETS.find((q) => q.id === id);
     if (!p) return;
     const plans = clonePlans(p.plans);
+    const engine = p.engine ?? '1g';
     set({
       plans,
-      world: buildWorld(plans),
+      engine,
+      world: buildWorld(plans, engineAccel(engine)),
       presetId: id,
       modified: false,
       pov: p.pov,
@@ -121,12 +137,12 @@ export const useSim = create<SimState>((set, get) => ({
 
   clearAll() {
     const plans = clonePlans(EMPTY_PLANS);
-    set({ plans, world: buildWorld(plans), presetId: null, modified: true, tau: 0, playing: false, pov: 'station', fitToken: get().fitToken + 1 });
+    set({ plans, world: buildWorld(plans, engineAccel(get().engine)), presetId: null, modified: true, tau: 0, playing: false, pov: 'station', fitToken: get().fitToken + 1 });
   },
 
   setPlan(ship, plan) {
     const plans = { ...get().plans, [ship]: plan };
-    const world = buildWorld(plans);
+    const world = buildWorld(plans, engineAccel(get().engine));
     const s = get();
     set({ plans, world, modified: true, tau: Math.min(s.tau, tauEnd({ world, pov: s.pov })), tour: null, tourTarget: null });
   },
@@ -176,7 +192,7 @@ export const useSim = create<SimState>((set, get) => ({
     if (st.pov !== get().pov) get().setPov(st.pov);
     const now = get().tau;
     const end = tauEnd(get());
-    const target = Math.min(st.tau, end);
+    const target = Math.max(0, Math.min(st.at(get().world), end));
     if (animate && target > now + 0.01 && target - now < 30) {
       set({ tour: { id: s.tour.id, step, travelling: true }, tourTarget: target, playing: true });
     } else {
@@ -185,6 +201,12 @@ export const useSim = create<SimState>((set, get) => ({
   },
   endTour() {
     set({ tour: null, tourTarget: null, playing: false });
+  },
+  setEngine(id) {
+    const s = get();
+    if (id === s.engine) return;
+    const world = buildWorld(s.plans, engineAccel(id));
+    set({ engine: id, world, tau: Math.min(s.tau, tauEnd({ world, pov: s.pov })), tour: null, tourTarget: null, playing: false });
   },
   setAdvanced(on) {
     const s = get();

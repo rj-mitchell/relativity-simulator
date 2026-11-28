@@ -237,24 +237,113 @@ describe('phenomenon presets', () => {
   });
 });
 
-describe('guided tours', () => {
-  it('every scenario has a tour whose quoted ages match the physics', async () => {
-    const { TOURS } = await import('../model/tours');
+describe('guided tours and notes', () => {
+  it('every step lands inside the timeline and every caption has real numbers, for every engine', async () => {
+    const { TOURS, ctx } = await import('../model/tours');
     const { tauAtLab } = await import('./view');
-    for (const p of PRESETS) {
-      const steps = TOURS[p.id];
-      expect(steps, `tour for ${p.id}`).toBeTruthy();
-      const w = buildWorld(p.plans);
-      for (const s of steps) {
-        const end = tauAtLab(w, s.pov, w.tEnd);
-        expect(s.tau, `${p.id}: "${s.title}" within the timeline`).toBeLessThanOrEqual(end);
-        const v = computeView(w, s.pov, s.tau);
-        for (const c of s.checks ?? []) {
-          const o = v.others[c.who];
-          const tau = c.who === s.pov ? v.frame.tau : c.kind === 'now' ? o!.calc.tau : o!.seen.tau;
-          expect(30 + tau, `${p.id}: "${s.title}" ${c.who} ${c.kind}`).toBeCloseTo(c.age, 1);
+    const { G } = await import('./worldline');
+    for (const accel of [Infinity, G, 3 * G, 10 * G]) {
+      for (const p of PRESETS) {
+        const steps = TOURS[p.id];
+        expect(steps, `tour for ${p.id}`).toBeTruthy();
+        const w = buildWorld(p.plans, accel);
+        for (const s of steps) {
+          const tau = s.at(w);
+          expect(Number.isFinite(tau), `${p.id} @${accel}: "${s.title}" time`).toBe(true);
+          expect(tau, `${p.id} @${accel}: "${s.title}" after start`).toBeGreaterThanOrEqual(-1e-9);
+          expect(tau, `${p.id} @${accel}: "${s.title}" before end`).toBeLessThanOrEqual(tauAtLab(w, s.pov, w.tEnd));
+          const text = s.text(ctx(w, s.pov, Math.max(0, tau)));
+          expect(text, `${p.id} @${accel}: "${s.title}"`).not.toMatch(/NaN|undefined|Infinity/);
+        }
+        for (const line of p.lookFor(w)) expect(line, `${p.id} notes`).not.toMatch(/NaN|undefined|Infinity/);
+      }
+    }
+  });
+
+  it('reproduces the textbook twin-paradox ages with instant engines', async () => {
+    const { TOURS, ctx } = await import('../model/tours');
+    const w = buildWorld(preset('twins').plans);
+    const last = TOURS.twins[TOURS.twins.length - 1];
+    expect(last.text(ctx(w, last.pov, last.at(w)))).toContain('Ben is 40.0, Kai 38.0 and Ava 36.0');
+    const turn = TOURS.twins.find((s) => s.title === 'The turnaround')!;
+    expect(turn.text(ctx(w, turn.pov, turn.at(w)))).toMatch(/from 31\.8 to 38\.2/);
+  });
+});
+
+describe('finite acceleration (hyperbolic motion)', async () => {
+  const { buildWorldline, G, stateAt: st, tAtTau: tat } = await import('./worldline');
+  it('matches the exact constant-proper-acceleration formulas during a burn', () => {
+    const wl = buildWorldline({ start: { x: 0, y: 0 }, launch: 0, legs: [{ to: { x: 1000, y: 0 }, speed: 0.9999, wait: 0 }] }, 1);
+    for (const tau of [0.3, 1, 2]) {
+      const t = tat(wl, tau);
+      expect(t).toBeCloseTo(Math.sinh(tau), 3);
+      const s = st(wl, t);
+      expect(s.r.x).toBeCloseTo(Math.cosh(tau) - 1, 3);
+      // each segment carries its average velocity over a rapidity step of ≤ 0.012
+      expect(Math.abs(Math.hypot(s.v.x, s.v.y) - Math.tanh(tau))).toBeLessThan(0.012);
+    }
+  });
+
+  it('accelerates, coasts and brakes to a stop at the destination', () => {
+    const wl = buildWorldline({ start: { x: 0, y: 0 }, launch: 0, legs: [{ to: { x: 10, y: 0 }, speed: 0.8, wait: 0 }] }, 1);
+    const last = wl.segs[wl.segs.length - 1];
+    expect(last.phase).toBe('rest');
+    expect(last.p0.x).toBeCloseTo(10, 9);
+    // 2 burns of γβ/a = 4/3 yr plus 26/3 ly of coasting at 0.8c
+    expect(last.t0).toBeCloseTo(2 * (4 / 3) + 26 / 3 / 0.8, 3);
+    expect(last.tau0).toBeCloseTo(2 * Math.atanh(0.8) + 26 / 3 / 0.8 / (5 / 3), 3);
+  });
+
+  it('keeps every scenario physical at 1 g, 3 g and 10 g', () => {
+    for (const a of [G, 3 * G, 10 * G]) {
+      for (const p of PRESETS) {
+        const w = buildWorld(p.plans, a);
+        for (const id of ['ship1', 'ship2'] as const) {
+          const segs = w.wl[id].segs;
+          for (let i = 0; i < segs.length; i++) {
+            const s = segs[i];
+            expect(Math.hypot(s.v.x, s.v.y), `${p.id} ${id} speed`).toBeLessThan(1);
+            expect(s.t1).toBeGreaterThanOrEqual(s.t0);
+            expect(s.tau1).toBeGreaterThanOrEqual(s.tau0 - 1e-12);
+            if (i > 0) {
+              expect(s.t0).toBeCloseTo(segs[i - 1].t1, 9);
+              expect(Math.hypot(s.p0.x - (segs[i - 1].p0.x + segs[i - 1].v.x * (segs[i - 1].t1 - segs[i - 1].t0)), s.p0.y - (segs[i - 1].p0.y + segs[i - 1].v.y * (segs[i - 1].t1 - segs[i - 1].t0)))).toBeLessThan(1e-9);
+            }
+            // turning on arcs never asks more of the engine than it can give
+            if (s.phase === 'arc') expect(s.accel, `${p.id} arc acceleration`).toBeLessThan(a * 1.06);
+          }
         }
       }
     }
+  });
+
+  it('twin paradox at 1 g: the traveller still comes home younger', () => {
+    const w = buildWorld(preset('twins').plans, G);
+    const final = w.meetings.filter((m) => !m.initial).pop()!;
+    const ben = stateAt(w.wl.station, final.e.t).tau;
+    const ava = stateAt(w.wl.ship1, final.e.t).tau;
+    const kai = stateAt(w.wl.ship2, final.e.t).tau;
+    expect(ava).toBeLessThan(kai);
+    expect(kai).toBeLessThan(ben);
+  });
+
+  it("Bell's ships at 1 g: constant gap for the Station, 2γ in the ships' frame once coasting", () => {
+    const w = buildWorld(preset('bell').plans, G);
+    for (const t of [0.5, 1, 3, 8]) {
+      const a = stateAt(w.wl.ship1, t).r;
+      const b = stateAt(w.wl.ship2, t).r;
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeCloseTo(2, 6);
+    }
+    const v = computeView(w, 'ship1', 7);
+    expect(v.others.ship2!.calc.speed).toBeLessThan(1e-6);
+    expect(v.others.ship2!.calc.distance).toBeCloseTo(10 / 3, 4);
+  });
+
+  it('relay twins at 1 g: mirror-image journeys, so Kai ages exactly twice the pass-point amount', () => {
+    const w = buildWorld(preset('relay').plans, G);
+    const pass = w.meetings.find((m) => !m.initial && m.participants.includes('ship1') && m.participants.includes('ship2'))!;
+    expect(pass.taus.ship1).toBeCloseTo(pass.taus.ship2!, 6);
+    const home = w.maneuvers.find((m) => m.observer === 'ship2' && m.kind === 'arrive')!;
+    expect(home.tau).toBeCloseTo(2 * pass.taus.ship2!, 4);
   });
 });

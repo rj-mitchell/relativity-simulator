@@ -61,6 +61,13 @@ export function HelpModal() {
           light speed you are, and <i>Time stretch</i> shows how many Station years pass for each year aboard. Drag to look around.
         </p>
 
+        <h3>Engines</h3>
+        <p>
+          Real ships can’t jump to full speed. At 1 g, the push you feel from Earth’s gravity, reaching 0.8c takes about 1.3 years and over half a light-year.
+          Watch the ship’s window during a burn: the stars slide forward and turn blue as the speed climbs. On the map, plumes show when engines fire, and ships turn
+          round to brake. Change the engine strength under Scenarios.
+        </p>
+
         <h3>Reunions</h3>
         <p>
           When people meet, they compare ages face to face, with no light delay and nothing to argue about. That is where the differences in ageing become undeniable.
@@ -75,7 +82,11 @@ export function HelpModal() {
         <h3>Fine print</h3>
         <ul>
           <li>Ships, planets and the Station are drawn far larger than life; their length contraction is to scale.</li>
-          <li>Changes of speed and direction are instantaneous. Real ships would take time to turn, but the results come out the same.</li>
+          <li>
+            Engines push with a constant <i>proper</i> acceleration (what the crew feel): 1 g, 3 g or 10 g. Speeding up is exact hyperbolic motion, so a ship gets
+            ever closer to light speed but never reaches it. Ships flip round to brake, coast with engines off, and take corners on curves the engine can hold. Choose
+            <i> Instant</i> for the idealised textbook version.
+          </li>
           <li>The nebulae and planets are decoration, fixed relative to the Station; all the physics is exact special relativity.</li>
         </ul>
 
