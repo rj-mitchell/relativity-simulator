@@ -1,10 +1,31 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSim } from '../model/store';
 import { TOURS } from '../model/tours';
 import { OBSERVERS } from '../physics/world';
 import { Avatar } from './Avatar';
 
 /** The narrated caption for the current guided-tour step. */
+function useNarrow() {
+  const q = '(max-width: 820px)';
+  const [narrow, setNarrow] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
+
+/** On phones the card docks to the bottom of the screen, outside the (small) stage. */
 export function TourCard() {
+  const narrow = useNarrow();
+  const card = <TourCardInner />;
+  return narrow ? createPortal(card, document.body) : card;
+}
+
+function TourCardInner() {
   const tour = useSim((s) => s.tour);
   const { tourGo, endTour } = useSim.getState();
   if (!tour) return null;

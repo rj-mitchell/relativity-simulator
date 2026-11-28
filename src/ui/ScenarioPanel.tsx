@@ -35,7 +35,10 @@ export function ScenarioPanel() {
       {p ? (
         <>
           {TOURS[p.id] && !touring && (
-            <button className="btn primary tour-cta" onClick={() => startTour(p.id)}>
+            <button className="btn primary tour-cta" onClick={() => {
+                startTour(p.id);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}>
               ▶ Take the guided tour · {TOURS[p.id].length} stops
             </button>
           )}

@@ -53,6 +53,10 @@ const NEBULA_SCHEMES: [string, string, string][] = [
   ['#58f5a8', '#2ab7ff', '#8a3cff'],
 ];
 
+export function nebulaScheme(seed: number): [string, string, string] {
+  return NEBULA_SCHEMES[seed % NEBULA_SCHEMES.length];
+}
+
 const nebulaCache = new Map<number, HTMLCanvasElement>();
 
 export function nebula(seed: number): HTMLCanvasElement {

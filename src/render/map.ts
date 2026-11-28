@@ -536,7 +536,7 @@ export function drawMap(inp: MapInput): MapOutput {
   return { handles, toWorld };
 }
 
-interface Rect {
+export interface Rect {
   x: number;
   y: number;
   w: number;
@@ -544,7 +544,7 @@ interface Rect {
 }
 
 /** Pick the candidate box with the least overlap (and that stays on screen). */
-function place(taken: Rect[], W: number, H: number, bw: number, bh: number, cands: [number, number][]): Rect {
+export function place(taken: Rect[], W: number, H: number, bw: number, bh: number, cands: [number, number][]): Rect {
   let best: Rect | null = null;
   let bestScore = Infinity;
   for (const [x, y] of cands) {

@@ -4,17 +4,18 @@ An interactive special-relativity sandbox. Three observers share a 2D plane: a *
 
 ## What it shows
 
-- **Each observer's own frame.** The map, the spacetime diagram and the timeline all switch to the chosen observer's frame and clock. A ship that turns uses its *momentarily co-moving inertial frame*, so its sense of "now" far away jumps at every turn (the resolution of the twin paradox).
-- **Calculated vs seen.** Solid icons show where everything is *now* in your frame, with time dilation and length contraction. Glowing ghosts show what your telescope sees: light-delayed positions, Doppler-shifted colour and blink rate, including aberration.
-- **Light pings.** Every clock flashes once a year; the rings expand at *c* in your frame.
-- **Spacetime diagram** with proper-time ticks, your light cone, your line of simultaneity, optional lines of simultaneity for every observer, and invariant hyperbolas.
-- **Meetings.** When observers meet or pass, their clocks are compared face to face, which is frame-independent.
-- **Show the maths** toggle: γ, Doppler factors, the Lorentz transformation, velocity addition and the simultaneity offset, all with live numbers.
+- **Guided tours.** Every scenario has a narrated tour that plays the story forward, pauses at the key moments and explains what you're seeing, switching viewpoints as it goes. A test checks every age quoted in a caption against the physics.
+- **People, not just clocks.** Ben (Station), Ava (Kestrel) and Kai (Heron) are triplets, all 30 when the clocks start, so their ages show directly how much time each has lived through. Reunions compare their ages face to face.
+- **Each observer's own frame.** Click a portrait to see everything through that person's eyes. A ship that turns uses its *momentarily co-moving inertial frame*, so its sense of "now" far away jumps at every turn (the resolution of the twin paradox).
+- **Right now vs through the telescope.** Solid ships show where everything is *now* in your frame, with time dilation and length contraction (planets and ships visibly squash). Glowing ghosts show what you actually see: light-delayed positions, Doppler-shifted colour and blink rate.
+- **Time you can see.** Every animation runs on its owner's clock: the Station's ring turns, engines pulse and beacons flash in slow motion when time is dilated.
+- **The ship's window.** A WebGL first-person view with the sky rendered exactly: aberration crowds the stars ahead, Doppler shifts their blackbody colours, relativistic beaming brightens them, and planets and ships appear where their light left them. Includes a speed-of-light gauge and a "time stretch" (γ) dial.
+- **Beginner and Advanced modes.** Beginner mode explains each moment in plain English. Advanced mode adds the detailed numbers, the spacetime diagram (proper-time ticks, light cones, everyone's lines of simultaneity, invariant hyperbolas) and a Maths switch with live formulas.
 - **Twelve scenarios** in three groups:
   - *Paradoxes*: the twin paradox, twins without a turnaround (relay), Bell's spaceships, the distant clock jump (relativity of simultaneity).
   - *Time & space*: symmetric time dilation, adding velocities, the muon journey (time dilation vs length contraction), a race.
   - *What you see*: a 0.9c fly-by, the faster-than-light illusion (superluminal jets), circling clocks (transverse Doppler), a 2D grand tour.
-- **Apparent image speed**: how fast each seen image sweeps across your view, v / (1 − v·n), which can exceed c.
+- **Plan your own flights** in Advanced mode: click *Add waypoints* and click the map; destinations become procedurally named planets.
 
 ## Physics model
 
@@ -32,7 +33,7 @@ npm run build        # type-check + production build into dist/
 npm run build:single # one self-contained HTML file in dist-single/
 ```
 
-Built with Vite, React, TypeScript, Zustand, Canvas 2D and KaTeX.
+Built with Vite, React, TypeScript, Zustand, Canvas 2D, three.js (the ship's window) and KaTeX.
 
 ## Controls
 
@@ -40,9 +41,10 @@ Built with Vite, React, TypeScript, Zustand, Canvas 2D and KaTeX.
 | --- | --- |
 | Space | Play / pause |
 | ← / → | Step 0.1 yr (Shift: 1 yr) |
-| 1 / 2 / 3 | Station / Kestrel / Heron point of view |
-| D | Cycle map / split / spacetime layout |
-| M | Show the maths |
+| 1 / 2 / 3 | See through Ben's / Ava's / Kai's eyes |
+| D | Next view (map, ship's window, and in Advanced mode the spacetime diagram) |
+| A | Advanced mode |
+| M | Show the maths (Advanced) |
 | ? | How it works |
 
-Drag to pan, scroll to zoom, double-click to fit. In the Station's view, click **Add waypoints** and click the map to plan routes; drag waypoints to move them.
+Drag to pan (or look around in the ship's window), scroll to zoom, double-click to reset. In the Station's view, click **Add waypoints** and click the map to plan routes; drag waypoints to move them.

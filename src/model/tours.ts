@@ -245,8 +245,16 @@ export const TOURS: Record<string, TourStep[]> = {
       text: 'From Kestrel, Ava is at rest and the Station rushes towards Kestrel. The whole 10 light-year stretch from Heron to the Station is squashed to 1 light-year, so the trip takes Ava only a year. Time dilation for Ben is length contraction for Ava.',
     },
     {
+      pov: 'ship1',
+      tau: 0.6,
+      view: 'cockpit',
+      title: 'The view at 0.995c',
+      text: 'Out of Kestrel’s window, almost the entire sky has crowded into a small, blazing patch straight ahead, shifted to blue. Behind is nearly black. Nothing about the stars changed; this is what light looks like when you run into it at 99.5% of its speed.',
+    },
+    {
       pov: 'station',
       tau: 10.06,
+      view: 'map',
       title: 'Arrival',
       text: 'Kestrel reaches the Station: Ben is 40, Ava just 31. That’s why muons made high in the atmosphere reach the ground even though they live only about 2 microseconds.',
       checks: [{ who: 'ship1', kind: 'now', age: 31.0 }],
@@ -327,6 +335,13 @@ export const TOURS: Record<string, TourStep[]> = {
       title: 'Ava’s view',
       text: 'From Kestrel, the Station is the one squashed and rushing past, and its clock is the slow one. Kai, flying alongside, looks normal and is exactly Ava’s age: two clocks moving together keep the same time.',
       checks: [{ who: 'ship2', kind: 'now', age: 35.02 }],
+    },
+    {
+      pov: 'ship1',
+      tau: 5.03,
+      view: 'cockpit',
+      title: 'Out of Ava’s window',
+      text: 'This is what Ava actually sees at 0.9c. Light arriving from ahead is bunched up, so the stars crowd into a bright, blue-white tunnel. Press “Behind”: the sky back there is sparse, dim and red. Drag to look around.',
     },
   ],
 
