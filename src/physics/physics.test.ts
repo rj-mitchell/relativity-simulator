@@ -139,3 +139,22 @@ describe('worldline slicing', () => {
     }
   });
 });
+
+describe('degenerate cases', () => {
+  it('sees co-located observers live at t = 0', () => {
+    const w = preset('twins');
+    const v = computeView(w, 'station', 0);
+    expect(v.others.ship1!.seen.tau).toBeCloseTo(0, 9);
+    expect(v.others.ship1!.seen.delay).toBeCloseTo(0, 9);
+    expect(v.others.ship2!.calc.tau).toBeCloseTo(0, 9);
+  });
+  it('classifies a turn-through as a pass and a docking as a reunion', () => {
+    const jump = preset('jump');
+    const jm = jump.meetings.filter((m) => !m.initial);
+    expect(jm.map((m) => m.passing)).toEqual([true, false]); // turns through the Station, then docks
+    const twins = preset('twins');
+    expect(twins.meetings.find((m) => !m.initial)!.passing).toBe(false);
+    const race = preset('race');
+    expect(race.meetings.find((m) => !m.initial && m.participants.length === 2 && !m.participants.includes('station'))!.passing).toBe(true);
+  });
+});

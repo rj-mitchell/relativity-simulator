@@ -109,7 +109,7 @@ function OtherDetails({ o, povName, maths }: { o: OtherView; povName: string; ma
           {info.name}
         </b>
         <span className="mono">
-          {fmtSpeed(o.calc.speed)} · {fmt(o.calc.distance, 2)} ly away
+          {o.calc.speed < 5e-4 ? 'at rest' : fmtSpeed(o.calc.speed)} · {fmt(o.calc.distance, 2)} ly away
         </span>
       </div>
       <div className="kv">

@@ -29,7 +29,7 @@ export function Timeline() {
   };
   const tickStep = end > 40 ? 10 : end > 16 ? 5 : end > 6 ? 2 : 1;
   const ticks: number[] = [];
-  for (let k = tickStep; k < end - tickStep * 0.3; k += tickStep) ticks.push(k);
+  for (let k = tickStep; k < end - Math.max(tickStep * 0.3, end * 0.07); k += tickStep) ticks.push(k);
 
   return (
     <div className="timeline">
@@ -88,7 +88,7 @@ export function Timeline() {
           .map((m, i) => (
             <div
               key={i}
-              className={`marker ${m.kind}`}
+              className={`marker ${m.kind} ${m.tau / end > 0.6 ? 'tip-left' : m.tau / end < 0.25 ? 'tip-right' : ''}`}
               style={{ left: pct(m.tau), ['--mc' as string]: m.color }}
               onClick={() => setTau(m.tau + 1e-6)}
             >

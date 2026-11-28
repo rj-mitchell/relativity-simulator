@@ -188,11 +188,19 @@ export function intersectLightCone(wl: Worldline, E: Event, dir: -1 | 1): number
     const s = segs[i];
     const last = i === segs.length - 1;
     if (H(s, s.t1) >= 0 || last) {
+      const lo = i === 0 ? Math.min(s.t0, E.t - 1e5) : s.t0;
+      const hi = last ? Math.max(s.t1, E.t + 1e5) : s.t1;
       const t = solveCone(s, E, dir);
-      if (!Number.isFinite(t)) return s.t0;
-      const lo = i === 0 ? -Infinity : s.t0;
-      const hi = last ? Infinity : s.t1;
-      return Math.min(Math.max(t, lo), hi);
+      if (Number.isFinite(t) && t >= lo - 1e-9 && t <= hi + 1e-9) return Math.min(Math.max(t, lo), hi);
+      // Degenerate or ill-conditioned case: bisect the monotonic H on this segment.
+      let a = lo;
+      let b = hi;
+      for (let k = 0; k < 200 && b - a > 1e-13 * (1 + Math.abs(a)); k++) {
+        const m = 0.5 * (a + b);
+        if (H(s, m) >= 0) b = m;
+        else a = m;
+      }
+      return 0.5 * (a + b);
     }
   }
   return E.t;
@@ -209,6 +217,7 @@ function solveCone(s: Segment, E: Event, dir: -1 | 1): number {
   const sq = Math.sqrt(disc);
   // Numerically stable roots.
   const q = -0.5 * (B + Math.sign(B || 1) * sq);
+  if (Math.abs(q) < 1e-300) return -B / (2 * A);
   const r1 = q / A;
   const r2 = C / q;
   const lo = Math.min(r1, r2);
