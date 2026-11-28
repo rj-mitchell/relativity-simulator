@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { currentView, tauEnd, useSim } from '../model/store';
 import { markersFor } from '../model/timeline';
-import { OBSERVERS } from '../physics/world';
+import { OBSERVERS, ageAt } from '../physics/world';
 import { fmt } from '../render/theme';
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4];
@@ -50,7 +50,7 @@ export function Timeline() {
           {fmt(tau)} <span style={{ fontSize: 13, color: 'var(--text-3)' }}>yr</span>
         </div>
         <div className="lbl">
-          on {pov === 'station' ? 'the Station’s' : `${OBSERVERS[pov].name}’s`} clock
+          on {OBSERVERS[pov].name} · {OBSERVERS[pov].crew} is {fmt(ageAt(tau), 1)}
           {maths && pov !== 'station' && <> · Station t = {fmt(labT)}</>}
         </div>
       </div>

@@ -23,13 +23,19 @@ export interface ObserverInfo {
   name: string;
   color: string;
   kind: 'station' | 'ship';
+  /** The person aboard: the three are triplets, all 30 years old at launch. */
+  crew: string;
 }
 
 export const OBSERVERS: Record<ObserverId, ObserverInfo> = {
-  station: { id: 'station', name: 'Station', color: '#5eead4', kind: 'station' },
-  ship1: { id: 'ship1', name: 'Kestrel', color: '#fbbf24', kind: 'ship' },
-  ship2: { id: 'ship2', name: 'Heron', color: '#c084fc', kind: 'ship' },
+  station: { id: 'station', name: 'Station', color: '#4fe3d0', kind: 'station', crew: 'Ben' },
+  ship1: { id: 'ship1', name: 'Kestrel', color: '#ffb547', kind: 'ship', crew: 'Ava' },
+  ship2: { id: 'ship2', name: 'Heron', color: '#ff6ad5', kind: 'ship', crew: 'Kai' },
 };
+
+/** Age of the crew member when their own clock reads tau (they were all 30 at launch, t = 0). */
+export const LAUNCH_AGE = 30;
+export const ageAt = (tau: number) => LAUNCH_AGE + tau;
 
 export interface Plans {
   ship1: FlightPlan;

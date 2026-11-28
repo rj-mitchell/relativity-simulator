@@ -236,3 +236,25 @@ describe('phenomenon presets', () => {
     expect(end.taus.ship1).toBeCloseTo(14.13, 1);
   });
 });
+
+describe('guided tours', () => {
+  it('every scenario has a tour whose quoted ages match the physics', async () => {
+    const { TOURS } = await import('../model/tours');
+    const { tauAtLab } = await import('./view');
+    for (const p of PRESETS) {
+      const steps = TOURS[p.id];
+      expect(steps, `tour for ${p.id}`).toBeTruthy();
+      const w = buildWorld(p.plans);
+      for (const s of steps) {
+        const end = tauAtLab(w, s.pov, w.tEnd);
+        expect(s.tau, `${p.id}: "${s.title}" within the timeline`).toBeLessThanOrEqual(end);
+        const v = computeView(w, s.pov, s.tau);
+        for (const c of s.checks ?? []) {
+          const o = v.others[c.who];
+          const tau = c.who === s.pov ? v.frame.tau : c.kind === 'now' ? o!.calc.tau : o!.seen.tau;
+          expect(30 + tau, `${p.id}: "${s.title}" ${c.who} ${c.kind}`).toBeCloseTo(c.age, 1);
+        }
+      }
+    }
+  });
+});

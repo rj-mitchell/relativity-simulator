@@ -1,4 +1,5 @@
 import { tauWhenSeen } from '../physics/view';
+import { placesFor } from './places';
 import {
   OBSERVERS,
   type Maneuver,
@@ -33,15 +34,21 @@ export function markersFor(world: World, pov: ObserverId): Marker[] {
   if (hit) return hit;
 
   const out: Marker[] = [];
+  // name the planet a manoeuvre happens at, where there is one
+  const places = placesFor(world.plans);
+  const named = (label: string, m: Maneuver) => {
+    const pl = places.find((p) => Math.hypot(p.pos.x - m.e.x, p.pos.y - m.e.y) < 1.6);
+    return pl ? label.replace(/waypoint \d+/, pl.name) : label;
+  };
   for (const m of world.maneuvers) {
     if (m.minor) continue;
     if (m.observer === pov) {
-      out.push({ tau: m.tau, kind: 'own', label: maneuverLabel(m, true), color: OBSERVERS[pov].color, maneuver: m });
+      out.push({ tau: m.tau, kind: 'own', label: named(maneuverLabel(m, true), m), color: OBSERVERS[pov].color, maneuver: m });
     } else {
       out.push({
         tau: tauWhenSeen(world, pov, m.e),
         kind: 'seen',
-        label: `You see: ${maneuverLabel(m)}`,
+        label: `You see: ${named(maneuverLabel(m), m)}`,
         color: OBSERVERS[m.observer].color,
         maneuver: m,
       });

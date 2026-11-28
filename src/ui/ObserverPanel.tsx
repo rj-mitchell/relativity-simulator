@@ -1,5 +1,6 @@
 import { currentView, useSim } from '../model/store';
-import { OBSERVERS, OBSERVER_IDS, type ObserverId } from '../physics/world';
+import { OBSERVERS, OBSERVER_IDS, ageAt, type ObserverId } from '../physics/world';
+import { Avatar } from './Avatar';
 import type { OtherView, View } from '../physics/view';
 import { dopplerColor, dopplerWord, fmt, fmtPct, fmtSpeed } from '../render/theme';
 import { Tex } from './Tex';
@@ -7,80 +8,176 @@ import { Tex } from './Tex';
 export function ObserverPanel() {
   const pov = useSim((s) => s.pov);
   const maths = useSim((s) => s.maths);
+  const advanced = useSim((s) => s.advanced);
   const setPov = useSim((s) => s.setPov);
+  const set = useSim((s) => s.set);
   const view = useSim((s) => currentView(s));
   const povName = OBSERVERS[pov].name;
 
   return (
     <section className="panel panel-pad">
       <h2 className="section-title">
-        Point of view
-        <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>click to switch · 1 2 3</span>
+        Whose eyes?
+        <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500, fontFamily: 'var(--font)' }}>click to switch · 1 2 3</span>
       </h2>
       <div className="pov-cards">
         {OBSERVER_IDS.map((id) => {
           const o = view.others[id];
           const tau = o ? o.calc.tau : view.frame.tau;
+          const info = OBSERVERS[id];
           return (
             <button
               key={id}
               className={`pov-card ${id === pov ? 'on' : ''}`}
-              style={{ ['--c' as string]: OBSERVERS[id].color }}
+              style={{ ['--c' as string]: info.color }}
               onClick={() => setPov(id)}
               aria-pressed={id === pov}
+              title={`See everything from ${info.crew}'s point of view aboard ${info.name}`}
             >
-              <span className="name">{OBSERVERS[id].name}</span>
-              <ClockFace tau={tau} color={OBSERVERS[id].color} active={id === pov} />
-              <span className="role">{id === pov ? 'you are here' : 'its clock now*'}</span>
-              {o && (
+              <span className="name">{info.name}</span>
+              <PortraitClock id={id} tau={tau} active={id === pov} />
+              <span className="crew">
+                {info.crew}, <b className="mono">{fmt(ageAt(tau), 1)}</b>
+              </span>
+              <span className="role">{id === pov ? 'you' : 'right now'}</span>
+              {o && advanced && (
                 <span className="seen-line" style={{ color: dopplerColor(o.seen.doppler, 0.9) }}>
-                  seen {fmt(o.seen.tau)}
+                  seen {fmt(o.seen.tau)} yr
                 </span>
               )}
             </button>
           );
         })}
       </div>
-      <p style={{ fontSize: 11, color: 'var(--text-3)', margin: '9px 0 4px' }}>
-        * “Now” is what {povName} calculates is happening at the same moment, in {pov === 'station' ? 'its' : 'its current'} frame. “Seen” is what its telescope shows right now, delayed by the light’s travel time.
+      <p className="hint-text">
+        Ben, Ava and Kai are triplets, all 30 when the clocks start. The ring around each portrait sweeps once per year of that person’s own time.
       </p>
 
-      <div style={{ marginTop: 6 }}>
-        {OBSERVER_IDS.filter((id) => id !== pov).map((id) => (
-          <OtherDetails key={id} o={view.others[id]!} povName={povName} maths={maths} />
-        ))}
-      </div>
-      {maths && <FrameMaths view={view} />}
+      {advanced ? (
+        <>
+          <p style={{ fontSize: 11, color: 'var(--text-3)', margin: '4px 0 4px' }}>
+            “Clock now” is what {povName} calculates is happening at this moment in {pov === 'station' ? 'its' : 'its current'} frame. “Seen” is what its telescope shows, delayed by the light’s travel time.
+          </p>
+          <div style={{ marginTop: 6 }}>
+            {OBSERVER_IDS.filter((id) => id !== pov).map((id) => (
+              <OtherDetails key={id} o={view.others[id]!} povName={povName} maths={maths} />
+            ))}
+          </div>
+          {maths && <FrameMaths view={view} />}
+        </>
+      ) : (
+        <>
+          <div className="facts">
+            {OBSERVER_IDS.filter((id) => id !== pov).map((id) => (
+              <SimpleFacts key={id} o={view.others[id]!} view={view} />
+            ))}
+          </div>
+          <button className="btn small ghost more-link" onClick={() => set('advanced', true)}>
+            Show the detailed numbers, spacetime diagram and maths →
+          </button>
+        </>
+      )}
     </section>
   );
 }
 
-function ClockFace({ tau, color, active }: { tau: number; color: string; active: boolean }) {
-  const r = 22;
+/** Portrait inside a ring that sweeps once per year of this person's own clock. */
+function PortraitClock({ id, tau, active }: { id: ObserverId; tau: number; active: boolean }) {
+  const r = 27;
   const c = 2 * Math.PI * r;
   const f = tau - Math.floor(tau);
+  const col = OBSERVERS[id].color;
   return (
-    <svg width="62" height="62" viewBox="0 0 62 62" aria-hidden>
-      <circle cx="31" cy="31" r={r} fill="none" stroke="rgba(148,163,184,0.16)" strokeWidth="4" />
-      <circle
-        cx="31"
-        cy="31"
-        r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth="4"
-        strokeLinecap="round"
-        strokeDasharray={`${c * f} ${c}`}
-        transform="rotate(-90 31 31)"
-        style={{ filter: active ? `drop-shadow(0 0 4px ${color})` : undefined }}
-      />
-      <text x="31" y="33.5" textAnchor="middle" fill="#e2e8f0" fontFamily="JetBrains Mono, monospace" fontSize={Math.abs(tau) >= 100 ? 11 : 13} fontWeight="600">
-        {fmt(tau, Math.abs(tau) >= 100 ? 0 : 1)}
-      </text>
-      <text x="31" y="44" textAnchor="middle" fill="rgba(203,213,225,0.5)" fontFamily="Inter, sans-serif" fontSize="8">
-        years
-      </text>
-    </svg>
+    <span className="portrait-clock">
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden>
+        <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(196,181,253,0.16)" strokeWidth="3" />
+        <circle
+          cx="32"
+          cy="32"
+          r={r}
+          fill="none"
+          stroke={col}
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray={`${c * f} ${c}`}
+          transform="rotate(-90 32 32)"
+          style={{ filter: active ? `drop-shadow(0 0 4px ${col})` : undefined }}
+        />
+      </svg>
+      <span className="portrait">
+        <Avatar id={id} size={40} />
+      </span>
+      <span className="clock-read mono">{fmt(tau, 2)} yr</span>
+    </span>
+  );
+}
+
+function SimpleFacts({ o, view }: { o: OtherView; view: View }) {
+  const info = OBSERVERS[o.id];
+  const who = info.crew;
+  const ship = info.name;
+  const D = o.seen.doppler;
+  // is it closing in or moving away (in the POV frame)?
+  const rel = { x: o.calc.ep.x - view.frame.Ep.x, y: o.calc.ep.y - view.frame.Ep.y };
+  const dist = Math.hypot(rel.x, rel.y);
+  const radial = dist > 1e-6 ? (o.calc.vel.x * rel.x + o.calc.vel.y * rel.y) / dist : 0;
+  const moving = o.calc.speed > 5e-4;
+  const motion = !moving
+    ? 'not moving relative to you'
+    : dist < 0.05
+      ? `right beside you, moving at ${fmtSpeed(o.calc.speed)}`
+      : Math.abs(radial) < 0.3 * o.calc.speed
+      ? `passing by at ${fmtSpeed(o.calc.speed)}`
+      : radial > 0
+        ? `moving away at ${fmtSpeed(o.calc.speed)}`
+        : `approaching at ${fmtSpeed(o.calc.speed)}`;
+  const age = fmt(ageAt(o.calc.tau), 1);
+  const seenAge = fmt(ageAt(o.seen.tau), 1);
+  const nowText = !moving
+    ? `${who} is ${age}. ${ship} isn’t moving relative to you, so ${who}’s clock keeps pace with yours.`
+    : `${who} is ${age}. ${ship} is ${motion}, so ${who}’s time runs at ${fmtPct(o.calc.rate)} of your pace.`;
+  let seenText: string;
+  if (o.seen.delay < 0.02) seenText = `${ship} is right beside you, so what you see is live.`;
+  else {
+    seenText = `You see ${who} aged ${seenAge}: that light left ${fmt(o.seen.delay, 1)} years ago.`;
+    if (D > 1.02) seenText += ` The image looks blue, and ${who}’s clock seems to race at ${fmtPct(D)} of your pace.`;
+    else if (D < 0.98) seenText += ` The image looks red, and ${who}’s clock seems to crawl at ${fmtPct(D)} of your pace.`;
+    if (o.seen.imageSpeed > 1.05) seenText += ` It sweeps across your view at ${fmtSpeed(o.seen.imageSpeed)}, faster than light. That’s an illusion of the light delay.`;
+  }
+  return (
+    <div className="fact-card" style={{ ['--c' as string]: info.color }}>
+      <div className="fact-head">
+        <Avatar id={o.id} size={26} />
+        <b>
+          {ship} · {who}
+        </b>
+        <span className="mono">{fmt(o.calc.distance, 1)} ly away</span>
+      </div>
+      <div className="fact">
+        <span className="fact-icon" aria-hidden>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <circle cx="8" cy="8" r="6.2" />
+            <path d="M8 4.5V8l2.4 1.6" />
+          </svg>
+        </span>
+        <div>
+          <span className="fact-label">Right now, by your reckoning</span>
+          <p>{nowText}</p>
+        </div>
+      </div>
+      <div className="fact">
+        <span className="fact-icon" aria-hidden style={{ color: dopplerColor(D, 1) }}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" />
+            <circle cx="8" cy="8" r="2" />
+          </svg>
+        </span>
+        <div>
+          <span className="fact-label">Through your telescope</span>
+          <p>{seenText}</p>
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { currentView, useSim, type Layers, type ShipId } from '../model/store';
+import { currentView, sceneSeed, useSim, type Layers, type ShipId } from '../model/store';
 import type { View } from '../physics/view';
 import { restPointInFrame } from '../render/scene';
 import { OBSERVERS } from '../physics/world';
@@ -7,10 +7,10 @@ import { drawMap, snap, type Handle, type MapCam, type MapOutput } from '../rend
 import { useCanvasLoop } from './useCanvas';
 
 const LAYER_CHIPS: { key: keyof Layers; label: string; color: string; title: string }[] = [
-  { key: 'pings', label: 'Light pings', color: '#fde68a', title: 'Each clock flashes once a year; the rings expand at the speed of light' },
-  { key: 'seen', label: 'Seen images', color: '#93c5fd', title: 'Where the light reaching you now left each object, tinted by Doppler shift' },
-  { key: 'trails', label: 'Trails', color: '#cbd5e1', title: 'Past paths, in your current frame' },
-  { key: 'routes', label: 'Routes', color: '#cbd5e1', title: 'Planned waypoints (at rest in the Station frame)' },
+  { key: 'pings', label: 'Yearly flashes', color: '#ffe9a3', title: 'Each clock flashes once a year; the rings spread out at the speed of light' },
+  { key: 'seen', label: 'Telescope view', color: '#5ab0ff', title: 'Glowing ghosts: where each object was when the light now reaching you left it, tinted blue or red by the Doppler effect' },
+  { key: 'trails', label: 'Trails', color: '#d6cdf0', title: 'Paths flown so far, as they look in your current frame' },
+  { key: 'routes', label: 'Routes', color: '#d6cdf0', title: 'Planned waypoints (fixed relative to the Station)' },
 ];
 
 export function MapView() {
@@ -34,7 +34,7 @@ export function MapView() {
   useEffect(() => {
     needsFit.current = true;
   }, [fitToken]);
-  const ref = useCanvasLoop((ctx, w, h, timeMs) => {
+  const ref = useCanvasLoop((ctx, w, h) => {
     const s = useSim.getState();
     if (needsFit.current) {
       cam.current = fitCam(s.plans, currentView(s), w, h);
@@ -49,11 +49,12 @@ export function MapView() {
       plans: s.plans,
       layers: s.layers,
       cam: cam.current,
-      timeMs,
       editShip: s.editShip,
       placing: s.placing && !compact,
       hover: hover.current,
       activeHandle: activeRef.current,
+      seed: sceneSeed(s.presetId),
+      simple: !s.advanced,
     });
   });
 

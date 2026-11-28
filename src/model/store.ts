@@ -3,8 +3,19 @@ import { buildWorld, type ObserverId, type Plans, type World } from '../physics/
 import { handoverTau, tauAtLab, computeView, type View } from '../physics/view';
 import type { FlightPlan } from '../physics/worldline';
 import { PRESETS, clonePlans, EMPTY_PLANS } from './presets';
+import { TOURS } from './tours';
 
 export type ShipId = 'ship1' | 'ship2';
+
+export type MainView = 'map' | 'cockpit' | 'split' | 'diagram';
+
+/** Views available in each mode. */
+export const VIEWS: { id: MainView; label: string; advanced: boolean }[] = [
+  { id: 'map', label: 'Map', advanced: false },
+  { id: 'cockpit', label: 'Ship’s window', advanced: false },
+  { id: 'split', label: 'Map + spacetime', advanced: true },
+  { id: 'diagram', label: 'Spacetime', advanced: true },
+];
 
 export interface Layers {
   pings: boolean;
@@ -27,15 +38,21 @@ export interface SimState {
   speed: number;
   loop: boolean;
   maths: boolean;
+  /** Advanced mode shows the spacetime diagram, the maths and the detailed numbers. */
+  advanced: boolean;
   layers: Layers;
   diagramAxis: 'x' | 'y';
-  mainView: 'map' | 'split' | 'diagram';
+  mainView: MainView;
   editShip: ShipId;
   /** Click-to-add-waypoint mode on the map. */
   placing: boolean;
   helpOpen: boolean;
   /** Bumped to ask canvases to re-fit their cameras. */
   fitToken: number;
+  /** Active guided tour: which step, and whether playback is still travelling to it. */
+  tour: { id: string; step: number; travelling: boolean } | null;
+  /** While travelling to a tour step, playback stops when the POV clock reaches this. */
+  tourTarget: number | null;
 
   loadPreset(id: string): void;
   clearAll(): void;
@@ -47,6 +64,10 @@ export interface SimState {
   setSpeed(s: number): void;
   set<K extends keyof SimState>(key: K, value: SimState[K]): void;
   toggleLayer(k: keyof Layers): void;
+  startTour(id: string): void;
+  tourGo(step: number, animate: boolean): void;
+  endTour(): void;
+  setAdvanced(on: boolean): void;
 }
 
 export function tauEnd(s: Pick<SimState, 'world' | 'pov'>): number {
@@ -66,13 +87,16 @@ export const useSim = create<SimState>((set, get) => ({
   speed: 1,
   loop: false,
   maths: false,
+  advanced: false,
   layers: { pings: true, seen: true, trails: true, routes: true, othersNow: false, hyperbolas: false },
   diagramAxis: first.diagramAxis,
-  mainView: typeof window !== 'undefined' && window.innerWidth < 1280 ? 'map' : 'split',
+  mainView: 'map',
   editShip: 'ship1',
   placing: false,
   helpOpen: false,
   fitToken: 0,
+  tour: null,
+  tourTarget: null,
 
   loadPreset(id) {
     const p = PRESETS.find((q) => q.id === id);
@@ -90,6 +114,8 @@ export const useSim = create<SimState>((set, get) => ({
       speed: p.speed ?? 1,
       placing: false,
       fitToken: get().fitToken + 1,
+      tour: null,
+      tourTarget: null,
     });
   },
 
@@ -102,7 +128,7 @@ export const useSim = create<SimState>((set, get) => ({
     const plans = { ...get().plans, [ship]: plan };
     const world = buildWorld(plans);
     const s = get();
-    set({ plans, world, modified: true, tau: Math.min(s.tau, tauEnd({ world, pov: s.pov })) });
+    set({ plans, world, modified: true, tau: Math.min(s.tau, tauEnd({ world, pov: s.pov })), tour: null, tourTarget: null });
   },
 
   setPov(pov) {
@@ -136,6 +162,35 @@ export const useSim = create<SimState>((set, get) => ({
   set(key, value) {
     set({ [key]: value } as Partial<SimState>);
   },
+  startTour(id) {
+    get().loadPreset(id);
+    set({ tour: { id, step: 0, travelling: false } });
+    get().tourGo(0, false);
+  },
+  tourGo(step, animate) {
+    const s = get();
+    const steps = s.tour ? TOURS[s.tour.id] : null;
+    if (!s.tour || !steps || step < 0 || step >= steps.length) return;
+    const st = steps[step];
+    if (st.view) set({ mainView: st.view });
+    if (st.pov !== get().pov) get().setPov(st.pov);
+    const now = get().tau;
+    const end = tauEnd(get());
+    const target = Math.min(st.tau, end);
+    if (animate && target > now + 0.01 && target - now < 30) {
+      set({ tour: { id: s.tour.id, step, travelling: true }, tourTarget: target, playing: true });
+    } else {
+      set({ tour: { id: s.tour.id, step, travelling: false }, tourTarget: null, playing: false, tau: target });
+    }
+  },
+  endTour() {
+    set({ tour: null, tourTarget: null, playing: false });
+  },
+  setAdvanced(on) {
+    const s = get();
+    const mainView = !on && (s.mainView === 'split' || s.mainView === 'diagram') ? 'map' : on && s.mainView === 'map' && window.innerWidth >= 1280 ? 'split' : s.mainView;
+    set({ advanced: on, mainView, maths: on ? s.maths : false });
+  },
   toggleLayer(k) {
     set({ layers: { ...get().layers, [k]: !get().layers[k] } });
   },
@@ -153,4 +208,12 @@ export function currentView(s: Pick<SimState, 'world' | 'pov' | 'tau'>): View {
 // Test hook: `?debug` exposes the store for scripted screenshots.
 if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) {
   (window as unknown as { __sim: typeof useSim }).__sim = useSim;
+}
+
+/** A stable number per scenario, used to vary the decorative nebula. */
+export function sceneSeed(presetId: string | null): number {
+  const id = presetId ?? 'custom';
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return h >>> 0;
 }

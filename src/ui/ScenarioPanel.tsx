@@ -1,5 +1,6 @@
 import { PRESETS, PRESET_GROUPS } from '../model/presets';
 import { useSim } from '../model/store';
+import { TOURS } from '../model/tours';
 
 const ORDER = ['twins', 'relay', 'bell', 'jump', 'symmetric', 'velocities', 'muon', 'race', 'flyby', 'ftl', 'circle', 'loop'];
 const rank = (id: string) => (ORDER.indexOf(id) + 1 || 99);
@@ -8,6 +9,8 @@ export function ScenarioPanel() {
   const presetId = useSim((s) => s.presetId);
   const modified = useSim((s) => s.modified);
   const loadPreset = useSim((s) => s.loadPreset);
+  const startTour = useSim((s) => s.startTour);
+  const touring = useSim((s) => s.tour !== null);
   const p = PRESETS.find((q) => q.id === presetId);
 
   return (
@@ -31,7 +34,12 @@ export function ScenarioPanel() {
       {p && <h2 className="section-title" style={{ marginTop: 16, color: 'var(--accent)' }}>{p.title}</h2>}
       {p ? (
         <>
-          <p className="blurb" style={{ marginTop: 0 }}>
+          {TOURS[p.id] && !touring && (
+            <button className="btn primary tour-cta" onClick={() => startTour(p.id)}>
+              ▶ Take the guided tour · {TOURS[p.id].length} stops
+            </button>
+          )}
+          <p className="blurb" style={{ marginTop: 10 }}>
             {p.blurb}
             {modified && (
               <>

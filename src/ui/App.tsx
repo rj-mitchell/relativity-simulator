@@ -4,10 +4,13 @@ import { Header } from './Header';
 import { ScenarioPanel } from './ScenarioPanel';
 import { PlanEditor } from './PlanEditor';
 import { MapView } from './MapView';
+import { CockpitView } from './CockpitView';
+import { VIEWS } from '../model/store';
 import { DiagramView } from './DiagramView';
 import { Timeline } from './Timeline';
 import { ObserverPanel } from './ObserverPanel';
 import { Toasts } from './Toasts';
+import { TourCard } from './TourCard';
 import { HelpModal } from './HelpModal';
 import type { ObserverId } from '../physics/world';
 
@@ -27,9 +30,11 @@ export function App() {
         </div>
         <div className="col center">
           <div className={`panel stage ${mainView}`}>
-            {mainView !== 'diagram' && <MapView />}
-            {mainView !== 'map' && <DiagramView compact={mainView === 'split'} />}
+            {(mainView === 'map' || mainView === 'split') && <MapView />}
+            {mainView === 'cockpit' && <CockpitView />}
+            {(mainView === 'diagram' || mainView === 'split') && <DiagramView compact={mainView === 'split'} />}
             <Toasts />
+            <TourCard />
           </div>
           <div className="panel">
             <Timeline />
@@ -55,6 +60,11 @@ function usePlayback() {
       if (s.playing) {
         const end = tauEnd(s);
         let tau = s.tau + dt * s.speed;
+        if (s.tourTarget !== null && tau >= s.tourTarget) {
+          useSim.setState({ tau: s.tourTarget, playing: false, tourTarget: null, tour: s.tour && { ...s.tour, travelling: false } });
+          raf = requestAnimationFrame(loop);
+          return;
+        }
         if (tau >= end) {
           if (s.loop) tau = 0;
           else {
@@ -100,12 +110,18 @@ function useKeyboard() {
           break;
         case 'm':
         case 'M':
-          s.set('maths', !s.maths);
+          if (s.advanced) s.set('maths', !s.maths);
+          break;
+        case 'a':
+        case 'A':
+          s.setAdvanced(!s.advanced);
           break;
         case 'd':
-        case 'D':
-          s.set('mainView', s.mainView === 'map' ? 'split' : s.mainView === 'split' ? 'diagram' : 'map');
+        case 'D': {
+          const views = VIEWS.filter((v) => s.advanced || !v.advanced).map((v) => v.id);
+          s.set('mainView', views[(views.indexOf(s.mainView) + 1) % views.length]);
           break;
+        }
         case '?':
           s.set('helpOpen', !s.helpOpen);
           break;

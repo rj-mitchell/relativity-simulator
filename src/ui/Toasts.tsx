@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSim } from '../model/store';
 import { markersFor, type Marker } from '../model/timeline';
-import { OBSERVERS, meetingLabel, type Meeting } from '../physics/world';
+import { OBSERVERS, ageAt, meetingLabel, type Meeting } from '../physics/world';
+import { Avatar } from './Avatar';
 import { fmt } from '../render/theme';
 
 interface Toast {
@@ -62,11 +63,10 @@ function Reunion({ m, onClose }: { m: Meeting; onClose: () => void }) {
   const entries = m.participants.map((p) => ({ p, tau: m.taus[p]! }));
   const oldest = entries.reduce((a, b) => (b.tau > a.tau ? b : a));
   const others = entries.filter((e) => e.p !== oldest.p);
-  const passing = m.passing;
   return (
     <div className="toast reunion">
       <h3>
-        <span>{passing ? `✦ ${meetingLabel(m)}: clocks compared in passing` : '✦ Reunion: clocks compared side by side'}</span>
+        <span>{m.passing ? `${meetingLabel(m)}` : 'Reunion'}</span>
         <button className="btn small ghost" onClick={onClose} aria-label="Dismiss">
           ✕
         </button>
@@ -74,9 +74,12 @@ function Reunion({ m, onClose }: { m: Meeting; onClose: () => void }) {
       <div className="reunion-clocks">
         {entries.map(({ p, tau }) => (
           <div key={p}>
-            <span style={{ color: OBSERVERS[p].color }}>{OBSERVERS[p].name}</span>
-            <b>{fmt(tau)}</b>
-            <small style={{ color: 'var(--text-3)' }}>years</small>
+            <Avatar id={p} size={44} glow />
+            <span style={{ color: OBSERVERS[p].color }}>
+              {OBSERVERS[p].crew} <small style={{ color: 'var(--text-3)' }}>· {OBSERVERS[p].name}</small>
+            </span>
+            <b>{fmt(ageAt(tau), 1)}</b>
+            <small style={{ color: 'var(--text-3)' }}>years old</small>
           </div>
         ))}
       </div>
@@ -85,11 +88,11 @@ function Reunion({ m, onClose }: { m: Meeting; onClose: () => void }) {
           .map((o) => {
             const d = oldest.tau - o.tau;
             return d < 0.005
-              ? `${OBSERVERS[o.p].name} and ${OBSERVERS[oldest.p].name} agree`
-              : `${OBSERVERS[o.p].name} has aged ${fmt(d)} years less than ${OBSERVERS[oldest.p].name}`;
+              ? `${OBSERVERS[o.p].crew} and ${OBSERVERS[oldest.p].crew} are the same age`
+              : `${OBSERVERS[o.p].crew} is now ${fmt(d, 1)} years younger than ${OBSERVERS[oldest.p].crew}`;
           })
-          .join(' · ')}
-        . Everyone agrees on these readings: they’re at the same place at the same time.
+          .join('. ')}
+        . {m.passing ? 'As they pass' : 'Side by side'}, nobody can argue: everyone agrees on these ages.
       </p>
     </div>
   );
