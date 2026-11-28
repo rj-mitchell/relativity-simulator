@@ -29,7 +29,7 @@ export function Timeline() {
   };
   const tickStep = end > 40 ? 10 : end > 16 ? 5 : end > 6 ? 2 : 1;
   const ticks: number[] = [];
-  for (let k = tickStep; k < end - Math.max(tickStep * 0.45, end * 0.1); k += tickStep) ticks.push(k);
+  for (let k = tickStep; k < end - Math.max(tickStep * 0.5, end * 0.15); k += tickStep) ticks.push(k);
 
   return (
     <div className="timeline">
