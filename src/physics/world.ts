@@ -58,6 +58,8 @@ export interface Meeting {
   initial: boolean;
   /** Closest approach distance (ly); 0 for a docking. */
   separation: number;
+  /** True if they fly past each other rather than stopping together. */
+  passing: boolean;
 }
 
 export interface World {
@@ -135,7 +137,7 @@ function findMeetings(wl: Record<ObserverId, Worldline>): Meeting[] {
     const existing = merged.find(
       (m) => m.initial === r.initial && Math.abs(m.e.t - r.t) < 0.02 && dist({ x: m.e.x, y: m.e.y }, { x: e.x, y: e.y }) < MEET_RADIUS * 2,
     );
-    const target = existing ?? { e, participants: [], taus: {}, initial: r.initial, separation: r.sep };
+    const target: Meeting = existing ?? { e, participants: [], taus: {}, initial: r.initial, separation: r.sep, passing: false };
     for (const id of [r.a, r.b]) {
       if (!target.participants.includes(id)) target.participants.push(id);
     }
@@ -145,6 +147,9 @@ function findMeetings(wl: Record<ObserverId, Worldline>): Meeting[] {
   for (const m of merged) {
     m.participants.sort((p, q) => OBSERVER_IDS.indexOf(p) - OBSERVER_IDS.indexOf(q));
     for (const id of m.participants) m.taus[id] = stateAt(wl[id], m.e.t).tau;
+    // passing if any two participants still have different velocities just afterwards
+    const vs = m.participants.map((id) => stateAt(wl[id], m.e.t + 1e-6).v);
+    m.passing = vs.some((a) => vs.some((b) => Math.hypot(a.x - b.x, a.y - b.y) > 1e-6));
   }
   return merged;
 }
@@ -203,24 +208,26 @@ function pairMeetings(A: Worldline, B: Worldline): { t: number; sep: number; ini
   return out;
 }
 
-export function maneuverLabel(m: Maneuver): string {
-  const who = OBSERVERS[m.observer].name;
+export function maneuverLabel(m: Maneuver, you = false): string {
+  const who = you ? 'You' : OBSERVERS[m.observer].name;
+  const s = you ? '' : 's';
+  const at = m.e.x === 0 && m.e.y === 0 ? 'the Station' : `waypoint ${m.waypoint}`;
   switch (m.kind) {
     case 'launch':
-      return `${who} launches`;
+      return `${who} launch${you ? '' : 'es'}`;
     case 'depart':
-      return `${who} leaves waypoint ${m.waypoint}`;
+      return `${who} leave${s} ${at}`;
     case 'arrive':
-      return `${who} stops at waypoint ${m.waypoint}`;
+      return `${who} stop${s} at ${at}`;
     case 'turn':
-      return `${who} turns at waypoint ${m.waypoint}`;
+      return `${who} turn${s} at ${at}`;
   }
 }
 
 export function meetingLabel(m: Meeting): string {
   const names = m.participants.map((p) => OBSERVERS[p].name);
   const list = names.length > 2 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names.join(' & ');
-  return m.separation > 1e-3 ? `${list} pass each other` : `${list} meet`;
+  return m.passing ? `${list} pass each other` : `${list} meet`;
 }
 
 export function positionAt(w: Worldline, t: number): Vec2 {
