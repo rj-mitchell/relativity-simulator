@@ -1,0 +1,228 @@
+/**
+ * The simulated world: three observers, their worldlines, and the notable events
+ * (manoeuvres and meetings). Everything here is computed once per flight-plan change.
+ */
+import { type Event } from './lorentz';
+import { type Vec2, dist, sub, dot, len2 } from './vec';
+import {
+  type FlightPlan,
+  type Worldline,
+  buildWorldline,
+  eventAt,
+  intersectLightCone,
+  posOnSeg,
+  stateAt,
+} from './worldline';
+
+export type ObserverId = 'station' | 'ship1' | 'ship2';
+export const OBSERVER_IDS: ObserverId[] = ['station', 'ship1', 'ship2'];
+export const SHIP_IDS: ('ship1' | 'ship2')[] = ['ship1', 'ship2'];
+
+export interface ObserverInfo {
+  id: ObserverId;
+  name: string;
+  color: string;
+  kind: 'station' | 'ship';
+}
+
+export const OBSERVERS: Record<ObserverId, ObserverInfo> = {
+  station: { id: 'station', name: 'Station', color: '#5eead4', kind: 'station' },
+  ship1: { id: 'ship1', name: 'Kestrel', color: '#fbbf24', kind: 'ship' },
+  ship2: { id: 'ship2', name: 'Heron', color: '#c084fc', kind: 'ship' },
+};
+
+export interface Plans {
+  ship1: FlightPlan;
+  ship2: FlightPlan;
+}
+
+export type ManeuverKind = 'launch' | 'turn' | 'arrive' | 'depart';
+
+export interface Maneuver {
+  observer: ObserverId;
+  kind: ManeuverKind;
+  e: Event;
+  tau: number;
+  /** Waypoint number (1-based) the manoeuvre happens at, 0 = start. */
+  waypoint: number;
+  speedBefore: number;
+  speedAfter: number;
+}
+
+export interface Meeting {
+  e: Event;
+  participants: ObserverId[];
+  /** Each participant's clock reading at the meeting. */
+  taus: Partial<Record<ObserverId, number>>;
+  /** True if they were together from the start (clocks synchronised). */
+  initial: boolean;
+  /** Closest approach distance (ly); 0 for a docking. */
+  separation: number;
+}
+
+export interface World {
+  plans: Plans;
+  wl: Record<ObserverId, Worldline>;
+  maneuvers: Maneuver[];
+  meetings: Meeting[];
+  /** Station time after which nothing new happens (used to size timelines). */
+  tEnd: number;
+}
+
+export const MEET_RADIUS = 0.06; // ly
+
+export function buildWorld(plans: Plans): World {
+  const wl: Record<ObserverId, Worldline> = {
+    station: buildWorldline({ start: { x: 0, y: 0 }, launch: 0, legs: [] }),
+    ship1: buildWorldline(plans.ship1),
+    ship2: buildWorldline(plans.ship2),
+  };
+  const maneuvers = OBSERVER_IDS.flatMap((id) => findManeuvers(id, wl[id]));
+  const meetings = findMeetings(wl);
+
+  // Run long enough for every observer to have seen every manoeuvre and meeting.
+  let tEnd = 1;
+  for (const m of maneuvers) tEnd = Math.max(tEnd, m.e.t);
+  for (const m of meetings) if (!m.initial) tEnd = Math.max(tEnd, m.e.t);
+  const lastAction = tEnd;
+  for (const id of OBSERVER_IDS) {
+    for (const m of maneuvers) if (m.observer !== id) tEnd = Math.max(tEnd, intersectLightCone(wl[id], m.e, 1));
+    for (const m of meetings) if (!m.initial) tEnd = Math.max(tEnd, intersectLightCone(wl[id], m.e, 1));
+  }
+  tEnd = Math.max(tEnd + 0.5, lastAction * 1.08 + 1);
+  return { plans, wl, maneuvers, meetings, tEnd };
+}
+
+function findManeuvers(id: ObserverId, w: Worldline): Maneuver[] {
+  const out: Maneuver[] = [];
+  for (let i = 1; i < w.segs.length; i++) {
+    const a = w.segs[i - 1];
+    const b = w.segs[i];
+    const sa = Math.hypot(a.v.x, a.v.y);
+    const sb = Math.hypot(b.v.x, b.v.y);
+    let kind: ManeuverKind;
+    if (a.kind === 'rest' && b.kind === 'move') kind = a.leg === -1 ? 'launch' : 'depart';
+    else if (a.kind === 'move' && b.kind === 'rest') kind = 'arrive';
+    else kind = 'turn';
+    out.push({
+      observer: id,
+      kind,
+      e: { t: b.t0, x: b.p0.x, y: b.p0.y },
+      tau: b.tau0,
+      waypoint: kind === 'launch' ? 0 : a.kind === 'move' ? a.leg + 1 : b.leg,
+      speedBefore: sa,
+      speedAfter: sb,
+    });
+  }
+  return out;
+}
+
+/** Find the times each pair of observers is (nearly) at the same place, then merge coincident ones. */
+function findMeetings(wl: Record<ObserverId, Worldline>): Meeting[] {
+  const pairs: [ObserverId, ObserverId][] = [
+    ['station', 'ship1'],
+    ['station', 'ship2'],
+    ['ship1', 'ship2'],
+  ];
+  const raw: { a: ObserverId; b: ObserverId; t: number; sep: number; initial: boolean }[] = [];
+  for (const [a, b] of pairs) {
+    for (const m of pairMeetings(wl[a], wl[b])) raw.push({ a, b, ...m });
+  }
+  raw.sort((p, q) => p.t - q.t);
+  const merged: Meeting[] = [];
+  for (const r of raw) {
+    const e = eventAt(wl[r.a], r.t);
+    const existing = merged.find(
+      (m) => m.initial === r.initial && Math.abs(m.e.t - r.t) < 0.02 && dist({ x: m.e.x, y: m.e.y }, { x: e.x, y: e.y }) < MEET_RADIUS * 2,
+    );
+    const target = existing ?? { e, participants: [], taus: {}, initial: r.initial, separation: r.sep };
+    for (const id of [r.a, r.b]) {
+      if (!target.participants.includes(id)) target.participants.push(id);
+    }
+    target.separation = Math.max(target.separation, r.sep);
+    if (!existing) merged.push(target);
+  }
+  for (const m of merged) {
+    m.participants.sort((p, q) => OBSERVER_IDS.indexOf(p) - OBSERVER_IDS.indexOf(q));
+    for (const id of m.participants) m.taus[id] = stateAt(wl[id], m.e.t).tau;
+  }
+  return merged;
+}
+
+/**
+ * Pairwise meetings: the relative position is piecewise linear in Station time, so on every
+ * interval between breakpoints the closest approach has a closed form.
+ */
+function pairMeetings(A: Worldline, B: Worldline): { t: number; sep: number; initial: boolean }[] {
+  const breaks = new Set<number>();
+  for (const s of A.segs) breaks.add(s.t0);
+  for (const s of B.segs) breaks.add(s.t0);
+  const ts = [...breaks].sort((p, q) => p - q);
+  ts.push(A.segs[A.segs.length - 1].t1);
+  const out: { t: number; sep: number; initial: boolean }[] = [];
+  let inside = false;
+  let initial = false;
+  let departT: number | null = null;
+  let best = { t: 0, sep: Infinity };
+  const flush = () => {
+    // Observers docked together from the start: report the moment they part company.
+    const t = initial ? Math.max(0, departT ?? 0) : best.t;
+    out.push({ t, sep: initial || best.sep < 1e-6 ? 0 : best.sep, initial });
+  };
+  for (let i = 0; i < ts.length - 1; i++) {
+    const t0 = ts[i];
+    const t1 = ts[i + 1];
+    if (t1 - t0 < 1e-12) continue;
+    const sa = stateAt(A, t0);
+    const sb = stateAt(B, t0);
+    const d0 = sub(sa.r, sb.r);
+    const dv = sub(sa.v, sb.v);
+    // Separation |d0 + dv·s| for s in [0, T]; its minimum is at the clamped vertex of the parabola.
+    const T = t1 - t0;
+    const dv2 = len2(dv);
+    const sMin = dv2 > 1e-15 ? Math.min(Math.max(-dot(d0, dv) / dv2, 0), T) : 0;
+    const distAt = (s: number) => Math.hypot(d0.x + dv.x * s, d0.y + dv.y * s);
+    const dMin = distAt(sMin);
+    if (dMin < MEET_RADIUS) {
+      if (!inside) {
+        inside = true;
+        initial = i === 0;
+        departT = null;
+        best = { t: t0 + sMin, sep: dMin };
+      } else if (dMin < best.sep - 1e-9) {
+        best = { t: t0 + sMin, sep: dMin };
+      }
+    }
+    if (inside && departT === null && dv2 > 1e-15) departT = t0;
+    if (inside && distAt(T) >= MEET_RADIUS) {
+      inside = false;
+      flush();
+    }
+  }
+  if (inside) flush();
+  return out;
+}
+
+export function maneuverLabel(m: Maneuver): string {
+  const who = OBSERVERS[m.observer].name;
+  switch (m.kind) {
+    case 'launch':
+      return `${who} launches`;
+    case 'depart':
+      return `${who} leaves waypoint ${m.waypoint}`;
+    case 'arrive':
+      return `${who} stops at waypoint ${m.waypoint}`;
+    case 'turn':
+      return `${who} turns at waypoint ${m.waypoint}`;
+  }
+}
+
+export function meetingLabel(m: Meeting): string {
+  const names = m.participants.map((p) => OBSERVERS[p].name);
+  const list = names.length > 2 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names.join(' & ');
+  return m.separation > 1e-3 ? `${list} pass each other` : `${list} meet`;
+}
+
+export function positionAt(w: Worldline, t: number): Vec2 {
+  return posOnSeg(stateAt(w, t).seg, t);
+}
