@@ -17,6 +17,7 @@ import { placesFor } from '../model/places';
 import { labHeading, restPointInFrame, ticksFor, worldlineInFrame } from './scene';
 import { nebula, planetSprite, PLANET_SPRITE } from './nebula';
 import { THEME, dopplerColor, fmt, fmtSpeed, mulberry32, rgba } from './theme';
+import { beginLabelFrame, placeLabel, repel, type Rect } from './labels';
 
 export interface MapCam {
   panX: number;
@@ -245,13 +246,13 @@ export function drawMap(inp: MapInput): MapOutput {
     }
   }
 
-  // ── light pings: a flash every year of each clock, expanding at c in the POV frame ──
+  // ── yearly flashes: each clock flashes once a year; the rings spread at c in the POV frame ──
   const diagLy = Math.hypot(w, h) / S;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   if (layers.pings) {
     const ticks = ticksFor(world);
-    const rMax = Math.min(diagLy * 0.6, 40);
+    const rMax = Math.min(diagLy * 0.55, 30);
     for (const id of OBSERVER_IDS) {
       const col = OBSERVERS[id].color;
       for (const tk of ticks[id]) {
@@ -259,17 +260,17 @@ export function drawMap(inp: MapInput): MapOutput {
         const r = f.Ep.t - ep.t;
         if (r <= 0 || r > rMax) continue;
         const [sx, sy] = toS(ep.x, ep.y);
-        const fade = Math.pow(1 - r / rMax, 1.6);
-        ctx.strokeStyle = rgba(col, 0.06 * fade);
-        ctx.lineWidth = 6;
+        const fade = Math.pow(1 - r / rMax, 2);
+        // a fresh flash is bright; older rings fade as they spread
+        ctx.strokeStyle = rgba(col, (r < 0.2 ? 0.5 : 0.16) * fade);
+        ctx.lineWidth = r < 0.2 ? 2.5 : 1;
+        ctx.setLineDash(r < 0.2 ? [] : [3, 5]);
         ctx.beginPath();
         ctx.arc(sx, sy, r * S, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = rgba(col, 0.2 * fade);
-        ctx.lineWidth = r < 0.15 ? 2.5 : 1;
-        ctx.stroke();
       }
     }
+    ctx.setLineDash([]);
   }
 
   // ── trails: glowing exhaust paths, in the POV frame ──
@@ -281,12 +282,12 @@ export function drawMap(inp: MapInput): MapOutput {
       const col = OBSERVERS[id].color;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      for (const [wdt, a] of [
-        [7, 0.08],
-        [3, 0.22],
-        [1.4, 0.55],
+      for (const [wdt, al] of [
+        [7, 0.07],
+        [3, 0.18],
+        [1.4, 0.45],
       ] as const) {
-        ctx.strokeStyle = rgba(col, a);
+        ctx.strokeStyle = rgba(col, al);
         ctx.lineWidth = wdt;
         ctx.beginPath();
         pts.forEach((e, i) => {
@@ -300,7 +301,7 @@ export function drawMap(inp: MapInput): MapOutput {
   }
   ctx.restore();
 
-  // ── objects at their calculated "now" positions (de-overlapped on screen) ──
+  // ── objects at their calculated "now" positions (gently pushed apart on screen) ──
   type Obj = { id: ObserverId; vel: Vec2; gamma: number; tau: number; labT: number; sx: number; sy: number; tx: number; ty: number };
   const objs: Obj[] = OBSERVER_IDS.map((id) => {
     const o = view.others[id];
@@ -318,30 +319,76 @@ export function drawMap(inp: MapInput): MapOutput {
       ty: sy,
     };
   });
-  spread(objs, 36);
+  repel(objs, 30, OBSERVER_IDS.indexOf(f.pov));
+  const povObj = objs.find((q) => q.id === f.pov)!;
 
-  // ── seen ghosts (where the arriving light left each object) ──
-  const ghostLabels: { x: number; y: number; text: string; color: string }[] = [];
+  // ── what you see: the light reaching you now, and the images it carries ──
+  const ghostLabels: { id: ObserverId; x: number; y: number; line1: string; line2: string; color: string }[] = [];
   if (layers.seen) {
     for (const id of OBSERVER_IDS) {
       const o = view.others[id];
-      if (!o) continue;
+      if (!o || o.seen.delay < 0.03) continue;
       const [gx, gy] = toS(o.seen.ep.x, o.seen.ep.y);
-      const obj = objs.find((q) => q.id === id)!;
-      if (o.seen.delay < 0.03 || Math.hypot(gx - obj.tx, gy - obj.ty) < 6) continue;
-      ctx.save();
-      ctx.setLineDash([2, 4]);
-      ctx.strokeStyle = rgba(OBSERVERS[id].color, 0.35);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(gx, gy);
-      ctx.lineTo(obj.tx, obj.ty);
-      ctx.stroke();
-      ctx.restore();
       const D = o.seen.doppler;
-      const blink = Math.exp(-frac(o.seen.tau) * 7);
+      const obj = objs.find((q) => q.id === id)!;
+      // thread tying the image to the object it shows
+      if (Math.hypot(gx - obj.tx, gy - obj.ty) > 8) {
+        ctx.save();
+        ctx.setLineDash([1.5, 4]);
+        ctx.strokeStyle = rgba(OBSERVERS[id].color, 0.28);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(obj.tx, obj.ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // the light beam: straight from where the light left to you, travelling at c
+      const bx = povObj.sx;
+      const by = povObj.sy;
+      const L = o.seen.delay;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      const grad = ctx.createLinearGradient(gx, gy, bx, by);
+      grad.addColorStop(0, dopplerColor(D, 0.04));
+      grad.addColorStop(1, dopplerColor(D, 0.22));
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      const grad2 = ctx.createLinearGradient(gx, gy, bx, by);
+      grad2.addColorStop(0, dopplerColor(D, 0.12));
+      grad2.addColorStop(1, dopplerColor(D, 0.6));
+      ctx.strokeStyle = grad2;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // photons flowing towards you at light speed (they move as the simulation plays)
+      const spacing = Math.max(0.15, 30 / S);
+      const phase = frac(f.Ep.t / spacing);
+      for (let k = 0; k < 400; k++) {
+        const d = (k + 1 - phase) * spacing;
+        if (d >= L) break;
+        const u = d / L;
+        const px = bx + (gx - bx) * u;
+        const py = by + (gy - by) * u;
+        const al = 0.95 * (1 - 0.6 * u);
+        const ux = (bx - gx) / (Math.hypot(bx - gx, by - gy) || 1);
+        const uy = (by - gy) / (Math.hypot(bx - gx, by - gy) || 1);
+        ctx.strokeStyle = dopplerColor(D, al * 0.35);
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(px - ux * 5, py - uy * 5);
+        ctx.lineTo(px + ux * 2, py + uy * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${al})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+      // the image itself: a glowing ghost, blinking with each tick that arrives
+      const blink = Math.exp(-frac(o.seen.tau) * 7);
       const halo = ctx.createRadialGradient(gx, gy, 0, gx, gy, 30);
       halo.addColorStop(0, dopplerColor(D, 0.45 + 0.35 * blink));
       halo.addColorStop(1, dopplerColor(D, 0));
@@ -353,7 +400,18 @@ export function drawMap(inp: MapInput): MapOutput {
       ctx.globalAlpha = 0.55;
       drawBody(ctx, world, id, gx, gy, o.seen.vel, o.seen.gamma, o.seen.labT, o.seen.tau, dopplerColor(D, 1));
       ctx.globalAlpha = 1;
-      ghostLabels.push({ x: gx, y: gy, text: inp.simple ? `seen ${fmt(o.seen.tau, 1)} yr` : `seen ${fmt(o.seen.tau)} yr`, color: dopplerColor(D, 0.95) });
+      const info = OBSERVERS[id];
+      const shift = D > 1.02 ? 'blueshifted' : D < 0.98 ? 'redshifted' : 'unshifted';
+      // an image sitting on top of its ship needs no label of its own
+      const onScreen = gx > 10 && gx < w - 10 && gy > 10 && gy < h - 10;
+      if (onScreen && Math.hypot(gx - obj.tx, gy - obj.ty) > 44) ghostLabels.push({
+        id,
+        x: gx,
+        y: gy,
+        line1: inp.simple ? `${info.crew} as seen: ${fmt(ageAt(o.seen.tau), 1)}` : `${info.crew} as seen · ${fmt(o.seen.tau)} yr`,
+        line2: `light ${fmt(L, 1)} yr old · ${shift}`,
+        color: dopplerColor(D, 0.95),
+      });
     }
   }
 
@@ -390,36 +448,55 @@ export function drawMap(inp: MapInput): MapOutput {
     ctx.fill();
   }
 
-  // ── labels last, placed greedily to avoid overlaps ──
+  // ── labels last; each keeps its place from frame to frame unless clearly blocked ──
+  beginLabelFrame();
   const taken: Rect[] = objs.map((o) => ({ x: o.tx - 16, y: o.ty - 16, w: 32, h: 32 }));
   for (const g of ghostLabels) taken.push({ x: g.x - 12, y: g.y - 12, w: 24, h: 24 });
   for (const pl of planetLabels) taken.push({ x: pl.x - pl.r, y: pl.y - pl.r, w: pl.r * 2, h: pl.r * 2 });
+  const PHASE_WORD: Record<string, string> = { accel: 'speeding up', brake: 'braking', arc: 'turning', cruise: 'coasting', rest: '' };
   for (const ob of objs) {
     const isPov = ob.id === f.pov;
     const info = OBSERVERS[ob.id];
     const col = info.color;
     const speed = Math.hypot(ob.vel.x, ob.vel.y);
+    const M = 14;
+    if (ob.tx < -M || ob.tx > w + M || ob.ty < -M || ob.ty > h + M) {
+      drawEdgeMarker(ctx, w, h, ob.tx, ob.ty, info.name.toUpperCase(), `${fmt(Math.hypot(ob.tx - povObj.sx, ob.ty - povObj.sy) / S, 1)} ly`, col);
+      continue;
+    }
+    const phaseWord = info.kind === 'ship' ? PHASE_WORD[segAt(world.wl[ob.id], ob.labT).phase] : '';
     const name = info.name.toUpperCase() + (isPov ? ' · YOU' : '');
-    const right = speed > 0.0005 ? fmtSpeed(speed) : '';
+    const right = [speed > 0.0005 ? fmtSpeed(speed) : '', phaseWord].filter(Boolean).join(' · ');
     const line2 = inp.simple ? `${info.crew}, age ${fmt(ageAt(ob.tau), 1)}` : `${fmt(ob.tau)} yr · ${info.crew} ${fmt(ageAt(ob.tau), 1)}`;
     ctx.font = `500 11px ${THEME.mono}`;
     const w2 = ctx.measureText(line2).width;
     ctx.font = `700 13px ${THEME.display}`;
-    const w1 = ctx.measureText(name).width + (right ? ctx.measureText(right).width + 12 : 0);
-    const bw = Math.max(w1, w2) + 16;
+    const w1n = ctx.measureText(name).width;
+    ctx.font = `600 11.5px ${THEME.display}`;
+    const w1r = right ? ctx.measureText(right).width + 12 : 0;
+    const bw = Math.max(w1n + w1r, w2) + 18;
     const bh = 36;
-    const r = place(taken, w, h, bw, bh, [
-      [ob.tx + 20, ob.ty - bh - 6],
-      [ob.tx + 20, ob.ty + 6],
-      [ob.tx - 20 - bw, ob.ty - bh - 6],
-      [ob.tx - 20 - bw, ob.ty + 6],
-      [ob.tx - bw / 2, ob.ty - bh - 24],
-      [ob.tx - bw / 2, ob.ty + 24],
-      [ob.tx + 20, ob.ty - bh - 42],
-      [ob.tx + 20, ob.ty + 42],
-    ]);
-    // chamfered tag with a coloured edge
-    ctx.fillStyle = isPov ? 'rgba(24, 16, 52, 0.9)' : 'rgba(14, 9, 32, 0.8)';
+    const r = placeLabel(
+      `ship:${ob.id}`,
+      ob.tx,
+      ob.ty,
+      bw,
+      bh,
+      [
+        [20, -bh - 8],
+        [20, 8],
+        [-20 - bw, -bh - 8],
+        [-20 - bw, 8],
+        [-bw / 2, -bh - 26],
+        [-bw / 2, 26],
+        [20, -bh - 46],
+        [20, 46],
+      ],
+      taken,
+      w,
+      h,
+    );
+    ctx.fillStyle = isPov ? 'rgba(24, 16, 52, 0.9)' : 'rgba(14, 9, 32, 0.82)';
     chamfer(ctx, r.x, r.y, bw, bh, 7);
     ctx.fill();
     ctx.strokeStyle = rgba(col, isPov ? 0.75 : 0.3);
@@ -434,8 +511,8 @@ export function drawMap(inp: MapInput): MapOutput {
     ctx.fillText(name, r.x + 9, r.y + 15);
     if (right) {
       ctx.textAlign = 'right';
-      ctx.fillStyle = THEME.textDim;
-      ctx.font = `600 12px ${THEME.display}`;
+      ctx.fillStyle = phaseWord === 'speeding up' || phaseWord === 'braking' || phaseWord === 'turning' ? '#ffcf8a' : THEME.textDim;
+      ctx.font = `600 11.5px ${THEME.display}`;
       ctx.fillText(right, r.x + bw - 8, r.y + 15);
       ctx.textAlign = 'left';
     }
@@ -445,46 +522,79 @@ export function drawMap(inp: MapInput): MapOutput {
   }
   for (const pl of planetLabels) {
     ctx.font = `600 11px ${THEME.display}`;
-    const tw = Math.max(ctx.measureText(pl.text).width, ctx.measureText(pl.sub).width);
-    const r = place(taken, w, h, tw + 8, 26, [
-      [pl.x - tw / 2 - 4, pl.y + pl.r + 4],
-      [pl.x - tw / 2 - 4, pl.y - pl.r - 30],
-      [pl.x + pl.r + 6, pl.y - 13],
-      [pl.x - pl.r - tw - 14, pl.y - 13],
-    ]);
+    const tw = Math.max(ctx.measureText(pl.text).width, ctx.measureText(pl.sub).width) + 8;
+    const r = placeLabel(
+      `planet:${pl.text}`,
+      pl.x,
+      pl.y,
+      tw,
+      26,
+      [
+        [-tw / 2, pl.r + 4],
+        [-tw / 2, -pl.r - 30],
+        [pl.r + 6, -13],
+        [-pl.r - tw - 6, -13],
+      ],
+      taken,
+      w,
+      h,
+    );
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = rgba(pl.color, 0.95);
     ctx.font = `600 11px ${THEME.display}`;
     const lx = r.x + r.w / 2;
-    ctx.fillText(pl.text.split('').join(' '), lx, r.y + 11);
+    ctx.fillText(pl.text.split('').join('\u200a'), lx, r.y + 11);
     ctx.fillStyle = THEME.textDim;
     ctx.font = `500 10px ${THEME.mono}`;
     ctx.fillText(pl.sub, lx, r.y + 23);
   }
   for (const g of ghostLabels) {
-    ctx.font = `500 10.5px ${THEME.mono}`;
-    const tw = ctx.measureText(g.text).width + 8;
-    const th = 15;
-    const r = place(taken, w, h, tw, th, [
-      [g.x - tw / 2, g.y + 16],
-      [g.x - tw / 2, g.y - 16 - th],
-      [g.x + 16, g.y - th / 2],
-      [g.x - 16 - tw, g.y - th / 2],
-      [g.x - tw / 2, g.y + 34],
-      [g.x - tw / 2, g.y - 34 - th],
-      [g.x + 16, g.y + 12],
-      [g.x - 16 - tw, g.y + 12],
-      [g.x + 16, g.y - 12 - th],
-      [g.x - 16 - tw, g.y - 12 - th],
-    ]);
-    ctx.fillStyle = 'rgba(10, 6, 24, 0.6)';
-    chamfer(ctx, r.x, r.y, tw, th, 3);
+    ctx.font = `600 11px ${THEME.font}`;
+    const w1 = ctx.measureText(g.line1).width;
+    ctx.font = `500 10px ${THEME.mono}`;
+    const w2 = ctx.measureText(g.line2).width;
+    const tw = Math.max(w1, w2) + 12;
+    const th = 30;
+    const r = placeLabel(
+      `ghost:${g.id}`,
+      g.x,
+      g.y,
+      tw,
+      th,
+      [
+        [-tw / 2, 18],
+        [-tw / 2, -18 - th],
+        [18, -th / 2],
+        [-18 - tw, -th / 2],
+        [-tw / 2, 40],
+        [-tw / 2, -40 - th],
+        [18, 14],
+        [-18 - tw, 14],
+        [18, -14 - th],
+        [-18 - tw, -14 - th],
+      ],
+      taken,
+      w,
+      h,
+      0.08,
+    );
+    ctx.fillStyle = 'rgba(10, 6, 24, 0.66)';
+    chamfer(ctx, r.x, r.y, tw, th, 4);
     ctx.fill();
-    ctx.fillStyle = g.color;
+    ctx.strokeStyle = g.color.replace(/[\d.]+\)$/, '0.35)');
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(g.text, r.x + 4, r.y + th / 2 + 0.5);
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = g.color;
+    ctx.font = `600 11px ${THEME.font}`;
+    ctx.fillText(g.line1, r.x + 6, r.y + 13);
+    ctx.fillStyle = THEME.textDim;
+    ctx.font = `500 10px ${THEME.mono}`;
+    ctx.fillText(g.line2, r.x + 6, r.y + 25);
   }
   ctx.textBaseline = 'alphabetic';
 
@@ -534,38 +644,6 @@ export function drawMap(inp: MapInput): MapOutput {
   ctx.fillText(`${barLy} LIGHT-YEAR${barLy === 1 ? '' : 'S'}`, bx + bl / 2, by - 8);
 
   return { handles, toWorld };
-}
-
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/** Pick the candidate box with the least overlap (and that stays on screen). */
-export function place(taken: Rect[], W: number, H: number, bw: number, bh: number, cands: [number, number][]): Rect {
-  let best: Rect | null = null;
-  let bestScore = Infinity;
-  for (const [x, y] of cands) {
-    const r = { x, y, w: bw, h: bh };
-    let score = 0;
-    for (const q of taken) {
-      const ox = Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x);
-      const oy = Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y);
-      if (ox > 0 && oy > 0) score += ox * oy;
-    }
-    const outX = Math.max(0, 4 - r.x) + Math.max(0, r.x + r.w - (W - 4));
-    const outY = Math.max(0, 4 - r.y) + Math.max(0, r.y + r.h - (H - 4));
-    score += (outX * bh + outY * bw) * 4;
-    if (score < bestScore) {
-      bestScore = score;
-      best = r;
-      if (score === 0) break;
-    }
-  }
-  taken.push(best!);
-  return best!;
 }
 
 export function snap(p: Vec2, step = 0.1): Vec2 {
@@ -699,29 +777,46 @@ function drawBody(
   ctx.restore();
 }
 
-/** Push apart objects that overlap on screen so docked ships stay visible. */
-function spread(objs: { sx: number; sy: number; tx: number; ty: number }[], minPx: number) {
-  const n = objs.length;
-  const group: number[] = objs.map((_, i) => i);
-  const find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i])));
-  for (let i = 0; i < n; i++)
-    for (let j = i + 1; j < n; j++)
-      if (Math.hypot(objs[i].sx - objs[j].sx, objs[i].sy - objs[j].sy) < minPx) group[find(i)] = find(j);
-  const groups = new Map<number, number[]>();
-  for (let i = 0; i < n; i++) {
-    const r = find(i);
-    groups.set(r, [...(groups.get(r) ?? []), i]);
-  }
-  for (const members of groups.values()) {
-    if (members.length < 2) continue;
-    const mx = members.reduce((s, i) => s + objs[i].sx, 0) / members.length;
-    const my = members.reduce((s, i) => s + objs[i].sy, 0) / members.length;
-    members.forEach((i, k) => {
-      const ang = -Math.PI / 2 + (2 * Math.PI * k) / members.length + Math.PI / 6;
-      objs[i].tx = mx + Math.cos(ang) * (minPx * 0.75);
-      objs[i].ty = my + Math.sin(ang) * (minPx * 0.75);
-    });
-  }
+/** A pointer on the edge of the view towards an object that is off screen. */
+function drawEdgeMarker(ctx: CanvasRenderingContext2D, w: number, h: number, tx: number, ty: number, name: string, sub: string, col: string) {
+  // walk from the view's centre towards the object until we reach the edge band
+  const pad = 26;
+  const dx = tx - w / 2;
+  const dy = ty - h / 2;
+  const kx = Math.abs(dx) > 1e-9 ? (w / 2 - pad) / Math.abs(dx) : Infinity;
+  const ky = Math.abs(dy) > 1e-9 ? (h / 2 - pad) / Math.abs(dy) : Infinity;
+  const k = Math.min(kx, ky, 1);
+  const px = w / 2 + dx * k;
+  const py = h / 2 + dy * k;
+  const ang = Math.atan2(dy, dx);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(ang);
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.lineTo(-4, -6);
+  ctx.lineTo(-1, 0);
+  ctx.lineTo(-4, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.font = `700 11.5px ${THEME.display}`;
+  const tw = Math.max(ctx.measureText(name).width, 40) + 12;
+  let lx = px - tw / 2 - Math.cos(ang) * (tw / 2 + 12);
+  let ly = py - 15 - Math.sin(ang) * 22;
+  lx = Math.max(4, Math.min(w - tw - 4, lx));
+  ly = Math.max(4, Math.min(h - 32, ly));
+  ctx.fillStyle = 'rgba(14, 9, 32, 0.82)';
+  chamfer(ctx, lx, ly, tw, 28, 5);
+  ctx.fill();
+  ctx.fillStyle = col;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(name, lx + 6, ly + 12);
+  ctx.fillStyle = THEME.textDim;
+  ctx.font = `500 10px ${THEME.mono}`;
+  ctx.fillText(sub, lx + 6, ly + 23);
 }
 
 export function chamfer(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: number) {

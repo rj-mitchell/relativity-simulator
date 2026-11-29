@@ -5,6 +5,7 @@ import { restPointInFrame } from '../render/scene';
 import { OBSERVERS } from '../physics/world';
 import { drawMap, snap, type Handle, type MapCam, type MapOutput } from '../render/map';
 import { useCanvasLoop } from './useCanvas';
+import { MapKey } from './MapKey';
 
 const LAYER_CHIPS: { key: keyof Layers; label: string; color: string; title: string }[] = [
   { key: 'pings', label: 'Yearly flashes', color: '#ffe9a3', title: 'Each clock flashes once a year; the rings spread out at the speed of light' },
@@ -186,6 +187,7 @@ export function MapView() {
           onDoubleClick={() => (needsFit.current = true)}
           aria-label="Map of the observers in the current point of view's frame"
         />
+        {layers.seen && <MapKey />}
         <div className="overlay ov-br">
           <button className="icon-btn" title="Zoom in" onClick={() => zoomAt(cam.current, 1.3, 0, 0)}>
             +

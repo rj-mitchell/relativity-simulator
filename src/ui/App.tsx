@@ -11,6 +11,7 @@ import { Timeline } from './Timeline';
 import { ObserverPanel } from './ObserverPanel';
 import { Toasts } from './Toasts';
 import { TourCard } from './TourCard';
+import { Welcome } from './Welcome';
 import { HelpModal } from './HelpModal';
 import type { ObserverId } from '../physics/world';
 
@@ -35,6 +36,7 @@ export function App() {
             {(mainView === 'diagram' || mainView === 'split') && <DiagramView compact={mainView === 'split'} />}
             <Toasts />
             <TourCard />
+            <Welcome />
           </div>
           <div className="panel">
             <Timeline />

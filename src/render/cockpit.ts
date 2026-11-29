@@ -19,7 +19,8 @@ import type { Place } from '../model/places';
 import { planetSprite } from './nebula';
 import { dopplerRgb, fmt, fmtSpeed, mulberry32, THEME } from './theme';
 import { labHeading } from './scene';
-import { chamfer, place, type Rect } from './map';
+import { chamfer } from './map';
+import { beginLabelFrame, placeLabel, type Rect } from './labels';
 
 const STAR_COUNT = 7000;
 const SKY_R = 4000;
@@ -400,6 +401,7 @@ export class CockpitScene {
 
     // labels, placed to avoid overlapping each other
     labels.clearRect(0, 0, w, h);
+    beginLabelFrame();
     const v = new THREE.Vector3();
     const taken: Rect[] = [];
     const placed: { a: (typeof anchors)[number]; sx: number; sy: number; tw: number; bh: number }[] = [];
@@ -416,16 +418,26 @@ export class CockpitScene {
     }
     for (const p of placed) {
       const { a, sx, sy, tw, bh } = p;
-      const r = place(taken, w, h, tw, bh, [
-        [sx + 22, sy - 22 - bh],
-        [sx + 22, sy + 22],
-        [sx - 22 - tw, sy - 22 - bh],
-        [sx - 22 - tw, sy + 22],
-        [sx + 22, sy - 60 - bh],
-        [sx - 22 - tw, sy + 60],
-        [sx + 22, sy + 60],
-        [sx - tw / 2, sy - 100 - bh],
-      ]);
+      const r = placeLabel(
+        `cockpit:${a.lines[0]}`,
+        sx,
+        sy,
+        tw,
+        bh,
+        [
+          [22, -22 - bh],
+          [22, 22],
+          [-22 - tw, -22 - bh],
+          [-22 - tw, 22],
+          [22, -60 - bh],
+          [-22 - tw, 60],
+          [22, 60],
+          [-tw / 2, -100 - bh],
+        ],
+        taken,
+        w,
+        h,
+      );
       // leader line from the object to its tag
       const lx = r.x < sx ? r.x + r.w : r.x;
       const ly = r.y < sy ? r.y + r.h : r.y;
